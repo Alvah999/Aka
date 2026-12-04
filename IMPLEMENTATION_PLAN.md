@@ -1,16 +1,11 @@
-# AKA OS requirement traceability
-Baseline 6567a98: CI #4 PASS https://github.com/Alvah999/Aka/actions/runs/47367435797
-| Requirement | Status | Implementation / evidence | Remaining |
-|---|---|---|---|
-| Local runtime | PARTIAL | backend/local_ai.py; baseline CI mock workflow | Real model, local network and license verification |
-| Employee registry | IMPLEMENTED BUT UNVERIFIED | employee_profiles SQLite seed, 33 entries | Full profiles, editing, permissions |
-| Workflow | PARTIAL | worker.py, test_local_workflow_checkpoint | DAG, parallel, leases, specific concept approval |
-| Artifacts | IMPLEMENTED BUT UNVERIFIED | download and report endpoints; test_download_scope | Actual visual/code production |
-| Infrastructure | BLOCKED | compose.yaml | PostgreSQL migration, Redis, dedicated Supabase, MFA/RLS |
-| Security | PARTIAL | owner token, local transport, stop, approval | Production auth, client isolation, sandbox, resource controls |
-| Integrations | NOT IMPLEMENTED | disabled status only | Verified free tools |
-| Agency operations | PARTIAL | mission and draft records | CRM, finance, full creative workflow |
-| UI | PARTIAL | Mongolian frontend | Complete navigation, accessibility, responsive verification |
-| Real E2E | BLOCKED | no live model or production tools verified | Local runtime and tool setup |
-| Release | NO-GO | no production release | Full acceptance and CEO approval |
-New commit CI pending. SQLite retained; no MEMENTO resources modified. Text downloads are drafts, not completed design or website outputs.
+# Infrastructure milestone
+Baseline ae2ff2e CI #5 PASS https://github.com/Alvah999/Aka/actions/runs/47368412224
+- PostgreSQL compatibility layer and initial versioned SQL: implemented, unverified.
+- SQLite offline import: implemented, unverified; backup first, target empty.
+- Redis durable wake-up signals with DB polling fallback: partial; not a full durable task queue.
+- Compose PostgreSQL/Redis/Ollama: implemented, unverified.
+- Existing sequential 12 draft-agent flow: partial; no real model execution verified.
+- Authenticated SVG strategy brief export: implemented, unverified. This is document rendering, not a generated logo.
+- Free-only local provider retained. No paid API invoked.
+- Live E2E blocked: local host/model access absent. MFA/RLS, leases, client isolation and production security remain outstanding.
+- NO-GO. MEMENTO infrastructure untouched.

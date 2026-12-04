@@ -1,4 +1,22 @@
 services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: aka
+      POSTGRES_DB: aka
+      POSTGRES_PASSWORD: ${AKA_POSTGRES_PASSWORD:?set a local database password}
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U aka"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--appendonly","yes"]
+    volumes: [redis:/data]
+    networks: [isolated]
   ollama:
     image: ollama/ollama
     environment:
@@ -8,9 +26,16 @@ services:
     networks: [isolated]
   api:
     build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     environment:
       AKA_OWNER_TOKEN: ${AKA_OWNER_TOKEN:?set a local owner token}
       AKA_EXECUTION_MODE: local
+      AKA_DATABASE_URL: ${AKA_DATABASE_URL:?set PostgreSQL URL}
+      AKA_REDIS_URL: redis://redis:6379/0
       AKA_OLLAMA_NETWORK: compose
       AKA_LOCAL_MODEL: ${AKA_LOCAL_MODEL:?set approved installed model}
     ports: ["127.0.0.1:8000:8000"]
@@ -18,9 +43,16 @@ services:
     networks: [isolated]
   worker:
     build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     command: ["python","worker.py"]
     environment:
       AKA_EXECUTION_MODE: local
+      AKA_DATABASE_URL: ${AKA_DATABASE_URL:?set PostgreSQL URL}
+      AKA_REDIS_URL: redis://redis:6379/0
       AKA_OLLAMA_NETWORK: compose
       AKA_LOCAL_MODEL: ${AKA_LOCAL_MODEL:?set approved installed model}
     volumes: [data:/data]
@@ -31,3 +63,5 @@ networks:
 volumes:
   models:
   data:
+  postgres:
+  redis:

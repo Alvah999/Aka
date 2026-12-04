@@ -54,3 +54,11 @@ class TestFlow(unittest.TestCase):
         self.assertEqual(r.content.decode(),"Монгол текст")
         self.assertEqual(self.c.get(f"/api/missions/other/artifacts/{aid}/download",headers=self.h).status_code,404)
         self.assertEqual(self.c.get(f"/api/missions/{m}/report",headers=self.h).json()["artifact_kind"],"text_draft")
+
+    def test_svg_export(self):
+        m=self.c.post("/api/missions",json={"brief":"design brief"},headers=self.h).json()["id"]
+        with app.db() as c:c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэнүүн","<script>alert(1)</script>"))
+        r=self.c.get(f"/api/missions/{m}/brief.svg",headers=self.h)
+        self.assertEqual(r.status_code,200)
+        self.assertIn("&lt;script&gt;",r.text)
+        self.assertNotIn("<script>",r.text)

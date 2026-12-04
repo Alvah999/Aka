@@ -5,33 +5,26 @@ from fastapi import FastAPI, Header, HTTPException, Depends
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="AKA OS")
-@contextmanager
-def db():
-    c=sqlite3.connect(os.getenv("AKA_DB","aka.db"), timeout=20)
-    c.row_factory=sqlite3.Row
-    try:
-        yield c
-        c.commit()
-    except Exception:
-        c.rollback()
-        raise
-    finally:
-        c.close()
-
+from storage import db
+from pathlib import Path
 ROSTER=[
 ("Тэмүүлэн","Үйл ажиллагааны зохицуулагч"),("Сүлд","Хяналт, аудит"),("Тэнүүн","Стратегийн албаны дарга"),("Билгүүн","Зах зээлийн судлаач"),("Сондор","Бүтээлч захирал"),("Нандин","Брэнд дизайнер"),("Солонго","UI/UX дизайнер"),("Тэнгис","Хөгжүүлэгч"),("Уянга","Контент зохиолч"),("Хулан","Контентын албаны дарга"),("Эрмүүн","Маркетингийн албаны дарга"),("Золбоо","Үйл ажиллагааны менежер")]
 ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","Хэрэглэгчийн судлаач"),("Оюун","Нэршлийн мэргэжилтэн"),("Мишээл","Арт директор"),("Уран","График дизайнер"),("Эгшиг","Сав баглаа боодлын дизайнер"),("Анир","Хөдөлгөөнт дүрслэл"),("Тулга","Технологийн дарга"),("Огторгуй","3D дизайнер"),("Бат","QA инженер"),("Саруул","Дүрс бүтээгч"),("Дөлгөөн","Видео бүтээгч"),("Марал","Сошиал дизайнер"),("Энхжин","Сошиал менежер"),("Алтан","SEO мэргэжилтэн"),("Хүсэл","Кампанит ажлын стратегич"),("Мэргэн","Өгөгдлийн шинжээч"),("Түшиг","Борлуулалт"),("Анударь","Харилцагчийн менежер"),("Арвижих","Санхүү"),("Шударга","Гэрээний туслах")]
 from profiles import PROFILES
 def init():
     with db() as c:
-        c.executescript("""
+        if os.getenv("AKA_DATABASE_URL"):
+            c.execute("BEGIN IMMEDIATE")
+            c.executescript((Path(__file__).parent/"migrations/001_initial.sql").read_text())
+        else:
+            c.executescript("""
         CREATE TABLE IF NOT EXISTS employee_profiles(name TEXT PRIMARY KEY, role TEXT NOT NULL, department TEXT NOT NULL, instructions TEXT NOT NULL, enabled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS controls(id INTEGER PRIMARY KEY CHECK(id=1), stopped INTEGER NOT NULL DEFAULT 0);
         INSERT OR IGNORE INTO controls VALUES(1,0);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, event TEXT NOT NULL, mission TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS missions(id TEXT PRIMARY KEY, brief TEXT NOT NULL, status TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, mission TEXT NOT NULL, agent TEXT NOT NULL, content TEXT NOT NULL);
-        """)
+            """)
         for n,r in ROSTER:
             p=PROFILES.get(n,{})
             c.execute("INSERT OR IGNORE INTO employee_profiles VALUES(?,?,?,?,?)",(n,r,p.get("department",""),p.get("instructions",""),int(n in PROFILES)))
@@ -67,6 +60,8 @@ def approve(id:str):
         if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='approval'",(id,)).rowcount!=1:
             raise HTTPException(409,"Төлөв тохирохгүй")
         c.execute("INSERT INTO audit(event,mission) VALUES('approved',?)",(id,))
+    from queue_signal import notify
+    notify()
     return {"ok":True}
 @app.get("/api/missions/{id}/artifacts",dependencies=[Depends(auth)])
 def artifacts(id:str):
@@ -122,6 +117,8 @@ def creative(id:str):
         if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:raise HTTPException(409,"Систем зогссон")
         if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='creative_approval'",(id,)).rowcount!=1:raise HTTPException(409,"Төлөв тохирохгүй")
         c.execute("INSERT INTO audit(event,mission) VALUES('creative_approved',?)",(id,))
+    from queue_signal import notify
+    notify()
     return {"ok":True}
 @app.get("/api/models",dependencies=[Depends(auth)])
 def models():
@@ -144,3 +141,21 @@ def report(id:str):
         outputs=c.execute("SELECT agent,content FROM artifacts WHERE mission=? ORDER BY id",(id,)).fetchall()
         events=c.execute("SELECT event,created FROM audit WHERE mission=? ORDER BY id",(id,)).fetchall()
         return {"mission":dict(mission),"artifacts":[{"agent":r["agent"],"sha256":hashlib.sha256(r["content"].encode()).hexdigest()} for r in outputs],"events":[dict(e) for e in events],"artifact_kind":"text_draft"}
+
+@app.get("/health")
+def health():
+    with db() as c:c.execute("SELECT 1").fetchone()
+    return {"database":"postgresql" if os.getenv("AKA_DATABASE_URL") else "sqlite","status":"ok"}
+
+@app.get("/api/missions/{id}/brief.svg",dependencies=[Depends(auth)])
+def brief_svg(id:str):
+    from xml.sax.saxutils import escape
+    import textwrap
+    with db() as c:
+        m=c.execute("SELECT brief FROM missions WHERE id=?",(id,)).fetchone()
+        a=c.execute("SELECT content FROM artifacts WHERE mission=? AND agent=? ORDER BY id DESC LIMIT 1",(id,"Тэнүүн")).fetchone()
+    if not m or not a:raise HTTPException(404,"Стратегийн ноорог олдсонгүй")
+    lines=textwrap.wrap(a["content"],width=65)[:24]
+    rows="".join(f'<text x="48" y="{150+i*27}" fill="#f3f1ed" font-size="18">{escape(line)}</text>' for i,line in enumerate(lines))
+    svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{max(300,200+len(lines)*27)}"><rect width="100%" height="100%" fill="#111114"/><text x="48" y="65" fill="#c5aa78" font-size="26">AKA OS — Стратегийн ноорог</text>{rows}</svg>'
+    return Response(svg,media_type="image/svg+xml",headers={"Content-Disposition":"attachment; filename=brand-brief.svg","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"})

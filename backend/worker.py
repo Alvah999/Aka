@@ -42,4 +42,6 @@ if __name__=="__main__":
     with db() as c:c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
     provider=LocalOnly()
     while True:
-        if not run_once(provider):time.sleep(2)
+        if not run_once(provider):
+            from queue_signal import wait
+            wait()
