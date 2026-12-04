@@ -1,0 +1,60 @@
+name: Live local integration
+on:
+  push:
+    branches: [main]
+    paths: [backend/**, compose.yaml, .github/workflows/live.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AKA_OWNER_TOKEN: ci-ephemeral-test-only
+      AKA_EXECUTION_MODE: local
+      AKA_LOCAL_MODEL: qwen2.5:0.5b
+      AKA_DATABASE_URL: postgresql://aka:ci_test@127.0.0.1:5432/aka
+      AKA_REDIS_URL: redis://127.0.0.1:6379/0
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aka
+          POSTGRES_PASSWORD: ci_test
+          POSTGRES_DB: aka
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U aka" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements.txt httpx
+      - name: Start Ollama and preload local model
+        run: |
+          set -eu
+          docker run -d --name aka-ollama -e OLLAMA_NO_CLOUD=1 -p 127.0.0.1:11434:11434 ollama/ollama
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags; then break; fi
+            sleep 2
+          done
+          docker exec aka-ollama ollama pull "$AKA_LOCAL_MODEL"
+      - name: Live workflow
+        working-directory: backend
+        run: python live_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aka-live-evidence
+          path: backend/live-evidence/
+          if-no-files-found: warn
+      - name: Cleanup
+        if: always()
+        run: docker rm -f aka-ollama || true

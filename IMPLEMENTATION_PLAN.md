@@ -9,3 +9,5 @@ Baseline ae2ff2e CI #5 PASS https://github.com/Alvah999/Aka/actions/runs/4736841
 - Free-only local provider retained. No paid API invoked.
 - Live E2E blocked: local host/model access absent. MFA/RLS, leases, client isolation and production security remain outstanding.
 - NO-GO. MEMENTO infrastructure untouched.
+
+CI #6 passed: https://github.com/Alvah999/Aka/actions/runs/47369384639. Added live integration workflow for synthetic data with PostgreSQL, Redis and real local Ollama qwen2.5:0.5b (smoke model, not production quality). No live success claimed until workflow passes. Standard public repository runner only; no paid model credentials. Test approvals are synthetic, not CEO production approvals.
