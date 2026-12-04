@@ -1,10 +1,16 @@
-# AKA OS
-Baseline b724adb CI #3 passed: https://github.com/Alvah999/Aka/actions/runs/47366797646
-- Audit: baseline verified.
-- Free runtime: local Ollama transport, fixed endpoint, no paid SDK, model discovery, bounded attempts, checkpoints, creative gate. New CI pending; real Ollama test blocked by runtime/model availability.
-- Infrastructure: isolated local Compose for SQLite API/worker/Ollama; PostgreSQL, Redis, Supabase, MFA/RLS not implemented.
-- Workforce: 33 roster, 12 text draft profiles; fixed sequential workflow, no parallel or tool execution.
-- Integrations: not implemented; cloud providers disabled.
-- Security: no paid paths, local-only Compose network, owner token, approval and stop; no production security verification. In-flight local calls cannot be immediately terminated.
-- Operations/UI: partial, text only.
-- Release: NO-GO. No real client E2E, deployment or billing statement verified.
+# AKA OS requirement traceability
+Baseline 6567a98: CI #4 PASS https://github.com/Alvah999/Aka/actions/runs/47367435797
+| Requirement | Status | Implementation / evidence | Remaining |
+|---|---|---|---|
+| Local runtime | PARTIAL | backend/local_ai.py; baseline CI mock workflow | Real model, local network and license verification |
+| Employee registry | IMPLEMENTED BUT UNVERIFIED | employee_profiles SQLite seed, 33 entries | Full profiles, editing, permissions |
+| Workflow | PARTIAL | worker.py, test_local_workflow_checkpoint | DAG, parallel, leases, specific concept approval |
+| Artifacts | IMPLEMENTED BUT UNVERIFIED | download and report endpoints; test_download_scope | Actual visual/code production |
+| Infrastructure | BLOCKED | compose.yaml | PostgreSQL migration, Redis, dedicated Supabase, MFA/RLS |
+| Security | PARTIAL | owner token, local transport, stop, approval | Production auth, client isolation, sandbox, resource controls |
+| Integrations | NOT IMPLEMENTED | disabled status only | Verified free tools |
+| Agency operations | PARTIAL | mission and draft records | CRM, finance, full creative workflow |
+| UI | PARTIAL | Mongolian frontend | Complete navigation, accessibility, responsive verification |
+| Real E2E | BLOCKED | no live model or production tools verified | Local runtime and tool setup |
+| Release | NO-GO | no production release | Full acceptance and CEO approval |
+New commit CI pending. SQLite retained; no MEMENTO resources modified. Text downloads are drafts, not completed design or website outputs.

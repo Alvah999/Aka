@@ -42,3 +42,15 @@ class TestFlow(unittest.TestCase):
         run_once(TestProvider())
         self.assertEqual(len(self.c.get("/api/missions/"+m+"/artifacts",headers=self.h).json()),12)
         self.assertEqual(self.c.get("/api/missions",headers=self.h).json()[0]["status"],"review")
+
+    def test_download_scope(self):
+        m=self.c.post("/api/missions",json={"brief":"test artifact download"},headers=self.h).json()["id"]
+        with app.db() as c:
+            aid=c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэмүүлэн","Монгол текст")).lastrowid
+        path=f"/api/missions/{m}/artifacts/{aid}/download"
+        self.assertEqual(self.c.get(path).status_code,401)
+        r=self.c.get(path,headers=self.h)
+        self.assertEqual(r.status_code,200)
+        self.assertEqual(r.content.decode(),"Монгол текст")
+        self.assertEqual(self.c.get(f"/api/missions/other/artifacts/{aid}/download",headers=self.h).status_code,404)
+        self.assertEqual(self.c.get(f"/api/missions/{m}/report",headers=self.h).json()["artifact_kind"],"text_draft")

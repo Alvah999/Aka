@@ -1,4 +1,5 @@
-import os, sqlite3, secrets, uuid
+import os, sqlite3, secrets, uuid, hashlib
+from fastapi.responses import Response
 from contextlib import contextmanager
 from fastapi import FastAPI, Header, HTTPException, Depends
 from pydantic import BaseModel, Field
@@ -24,12 +25,16 @@ from profiles import PROFILES
 def init():
     with db() as c:
         c.executescript("""
+        CREATE TABLE IF NOT EXISTS employee_profiles(name TEXT PRIMARY KEY, role TEXT NOT NULL, department TEXT NOT NULL, instructions TEXT NOT NULL, enabled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS controls(id INTEGER PRIMARY KEY CHECK(id=1), stopped INTEGER NOT NULL DEFAULT 0);
         INSERT OR IGNORE INTO controls VALUES(1,0);
         CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, event TEXT NOT NULL, mission TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS missions(id TEXT PRIMARY KEY, brief TEXT NOT NULL, status TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, mission TEXT NOT NULL, agent TEXT NOT NULL, content TEXT NOT NULL);
         """)
+        for n,r in ROSTER:
+            p=PROFILES.get(n,{})
+            c.execute("INSERT OR IGNORE INTO employee_profiles VALUES(?,?,?,?,?)",(n,r,p.get("department",""),p.get("instructions",""),int(n in PROFILES)))
 init()
 def auth(authorization: str=Header(default="")):
     token=os.getenv("AKA_OWNER_TOKEN","")
@@ -39,7 +44,8 @@ class Brief(BaseModel):
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
 def agents():
-    return [{"name":n,"role":r,"configured":n in PROFILES,"department":PROFILES.get(n,{}).get("department",""),"instructions":PROFILES.get(n,{}).get("instructions",""),"tools":[]} for n,r in ROSTER]
+    with db() as c:
+        return [{**dict(r),"configured":bool(r["enabled"]),"tools":[]} for r in c.execute("SELECT * FROM employee_profiles ORDER BY rowid")]
 @app.get("/api/missions",dependencies=[Depends(auth)])
 def missions():
     with db() as c:
@@ -122,3 +128,19 @@ def models():
     from local_ai import LocalOnly,Unavailable
     try:return {"status":"reachable","models":LocalOnly().models()}
     except Unavailable:return {"status":"unavailable","models":[]}
+
+@app.get("/api/missions/{id}/artifacts/{artifact_id}/download",dependencies=[Depends(auth)])
+def download(id:str,artifact_id:int):
+    with db() as c:
+        row=c.execute("SELECT content FROM artifacts WHERE mission=? AND id=?",(id,artifact_id)).fetchone()
+    if row is None:raise HTTPException(404,"Бүтээл олдсонгүй")
+    data=row["content"].encode("utf-8")
+    return Response(data,media_type="text/plain",headers={"Content-Disposition":f'attachment; filename="artifact-{artifact_id}.txt"',"X-Content-SHA256":hashlib.sha256(data).hexdigest(),"X-Content-Type-Options":"nosniff"})
+@app.get("/api/missions/{id}/report",dependencies=[Depends(auth)])
+def report(id:str):
+    with db() as c:
+        mission=c.execute("SELECT * FROM missions WHERE id=?",(id,)).fetchone()
+        if not mission:raise HTTPException(404,"Төсөл олдсонгүй")
+        outputs=c.execute("SELECT agent,content FROM artifacts WHERE mission=? ORDER BY id",(id,)).fetchall()
+        events=c.execute("SELECT event,created FROM audit WHERE mission=? ORDER BY id",(id,)).fetchall()
+        return {"mission":dict(mission),"artifacts":[{"agent":r["agent"],"sha256":hashlib.sha256(r["content"].encode()).hexdigest()} for r in outputs],"events":[dict(e) for e in events],"artifact_kind":"text_draft"}
