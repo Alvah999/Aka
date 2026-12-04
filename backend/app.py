@@ -56,6 +56,8 @@ def approve(id:str):
         c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:
             raise HTTPException(409,"Систем зогссон")
+        if os.getenv("AKA_EXECUTION_MODE","disabled") != "test":
+            raise HTTPException(409,"Төсвийн хамгаалалт баталгаажаагүй. AI гүйцэтгэл хаалттай.")
         if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='approval'",(id,)).rowcount!=1:
             raise HTTPException(409,"Төлөв тохирохгүй")
         c.execute("INSERT INTO audit(event,mission) VALUES('approved',?)",(id,))
@@ -68,12 +70,12 @@ def artifacts(id:str):
 @app.get("/api/control",dependencies=[Depends(auth)])
 def control():
     with db() as c:
-        return {"stopped":bool(c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0])}
+        return {"stopped":bool(c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]),"paid_execution_enabled":False}
 @app.post("/api/control/stop",dependencies=[Depends(auth)])
 def stop():
     with db() as c:
         c.execute("UPDATE controls SET stopped=1 WHERE id=1")
-        c.execute("UPDATE missions SET status='paused' WHERE status IN ('queued','running')")
+        c.execute("UPDATE missions SET status='paused' WHERE status IN ('queued','running','creative_approval')")
         c.execute("INSERT INTO audit(event) VALUES('stop')")
     return {"ok":True}
 @app.post("/api/control/resume",dependencies=[Depends(auth)])

@@ -6,6 +6,7 @@ class TestFlow(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         os.environ["AKA_DB"]=self.tmp.name+"/test.db"
         os.environ["AKA_OWNER_TOKEN"]="test-only"
+        os.environ["AKA_EXECUTION_MODE"]="test"
         app.init()
         self.c=TestClient(app.app)
         self.h={"Authorization":"Bearer test-only"}
@@ -21,3 +22,9 @@ class TestFlow(unittest.TestCase):
         self.c.post("/api/control/resume",headers=self.h)
         self.assertEqual(self.c.get("/api/missions",headers=self.h).json()[0]["status"],"approval")
         self.assertGreaterEqual(len(self.c.get("/api/audit",headers=self.h).json()),3)
+
+    def test_paid_execution_locked(self):
+        os.environ["AKA_EXECUTION_MODE"]="disabled"
+        m=self.c.post("/api/missions",json={"brief":"5,000,000 MNT clothing store"},headers=self.h).json()["id"]
+        self.assertEqual(self.c.post("/api/missions/"+m+"/approve",headers=self.h).status_code,409)
+        self.assertFalse(self.c.get("/api/control",headers=self.h).json()["paid_execution_enabled"])
