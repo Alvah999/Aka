@@ -1,0 +1,33 @@
+services:
+  ollama:
+    image: ollama/ollama
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - models:/root/.ollama
+    networks: [isolated]
+  api:
+    build: ./backend
+    environment:
+      AKA_OWNER_TOKEN: ${AKA_OWNER_TOKEN:?set a local owner token}
+      AKA_EXECUTION_MODE: local
+      AKA_OLLAMA_NETWORK: compose
+      AKA_LOCAL_MODEL: ${AKA_LOCAL_MODEL:?set approved installed model}
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: [data:/data]
+    networks: [isolated]
+  worker:
+    build: ./backend
+    command: ["python","worker.py"]
+    environment:
+      AKA_EXECUTION_MODE: local
+      AKA_OLLAMA_NETWORK: compose
+      AKA_LOCAL_MODEL: ${AKA_LOCAL_MODEL:?set approved installed model}
+    volumes: [data:/data]
+    networks: [isolated]
+networks:
+  isolated:
+    internal: true
+volumes:
+  models:
+  data:

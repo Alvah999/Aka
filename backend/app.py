@@ -56,7 +56,7 @@ def approve(id:str):
         c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:
             raise HTTPException(409,"Систем зогссон")
-        if os.getenv("AKA_EXECUTION_MODE","disabled") != "test":
+        if os.getenv("AKA_EXECUTION_MODE","disabled") not in ("test","local"):
             raise HTTPException(409,"Төсвийн хамгаалалт баталгаажаагүй. AI гүйцэтгэл хаалттай.")
         if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='approval'",(id,)).rowcount!=1:
             raise HTTPException(409,"Төлөв тохирохгүй")
@@ -100,11 +100,25 @@ def audit():
 @app.post("/api/missions/{id}/retry",dependencies=[Depends(auth)])
 def retry(id:str):
     with db() as c:
-        if c.execute("UPDATE missions SET status='approval' WHERE id=? AND status='failed'",(id,)).rowcount!=1:
+        if c.execute("UPDATE missions SET status='approval' WHERE id=? AND status IN ('failed','blocked')",(id,)).rowcount!=1:
             raise HTTPException(409,"Дахин оролдох боломжгүй")
         c.execute("INSERT INTO audit(event,mission) VALUES('retry_requested',?)",(id,))
     return {"ok":True}
 
 @app.get("/api/integrations",dependencies=[Depends(auth)])
 def integrations():
-    return [{"name":n,"status":"not_connected"} for n in ["GitHub","Figma","Canva","Google Drive","Gmail","Google Calendar","Vercel","Image API","Video API"]] + [{"name":"OpenAI","status":"unverified" if os.getenv("OPENAI_API_KEY") and os.getenv("AKA_MODEL") else "not_configured"}]
+    return [{"name":n,"status":"not_connected"} for n in ["GitHub","Figma","Canva","Google Drive","Gmail","Google Calendar","Vercel","Image API","Video API"]] + [{"name":"Ollama","status":"local_unverified"},{"name":"Gemini","status":"disabled"},{"name":"Groq","status":"disabled"}]
+
+@app.post("/api/missions/{id}/creative",dependencies=[Depends(auth)])
+def creative(id:str):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:raise HTTPException(409,"Систем зогссон")
+        if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='creative_approval'",(id,)).rowcount!=1:raise HTTPException(409,"Төлөв тохирохгүй")
+        c.execute("INSERT INTO audit(event,mission) VALUES('creative_approved',?)",(id,))
+    return {"ok":True}
+@app.get("/api/models",dependencies=[Depends(auth)])
+def models():
+    from local_ai import LocalOnly,Unavailable
+    try:return {"status":"reachable","models":LocalOnly().models()}
+    except Unavailable:return {"status":"unavailable","models":[]}

@@ -1,11 +1,2 @@
-# AKA OS
-Монгол хэлтэй AI брэнд агентлагийн эхний хөгжүүлэлтийн хувилбар.
-
-## Local development
-Backend: cd backend; python -m venv .venv; activate the environment; pip install -r requirements.txt; uvicorn app:app --port 8000
-Frontend: cd frontend; npm install; npm run dev
-Set OPENAI_API_KEY, AKA_OWNER_TOKEN (random secret), AKA_MODEL in backend environment. Enter owner token in the UI. Start the separate worker with python worker.py.
-This initial local prototype uses SQLite, not Supabase. Do not expose it publicly. No production MFA, RLS, external tools, financial enforcement or sandbox yet. Agents produce text artifacts only. No external actions are enabled. Jobs interrupted during execution are marked failed; manual resubmission is required. API calls incur charges. The worker pauses for explicit owner approval before each mission, and runs at most three model calls per mission with capped output. This is not a monetary spending guarantee.
-
-## Safety update
-Paid model execution is disabled. The draft worker is retained for development but cannot call the provider. AKA_EXECUTION_MODE=test is reserved for local state tests. See IMPLEMENTATION_PLAN.md. Do not deploy or use client data.
+# AKA OS — local-only development
+Install Ollama locally, disable its cloud features (OLLAMA_NO_CLOUD=1), select and download a commercially permitted local model, and set AKA_LOCAL_MODEL to its exact installed tag. Set AKA_OWNER_TOKEN to a random secret and AKA_EXECUTION_MODE=local. Run backend uvicorn app:app --port 8000 and exactly one python worker.py from backend after installing requirements. Run npm install and npm run dev from frontend. The model endpoint is fixed to loopback or the isolated Compose service. Compose has no external network; preload model volume before starting. No cloud API integration or paid fallback. SQLite remains temporary. Creative approval pauses after five draft outputs; approval currently applies to the whole concept set, not a specific concept. Text drafts only. Do not expose publicly. No actual model execution verified yet.

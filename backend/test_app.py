@@ -28,3 +28,17 @@ class TestFlow(unittest.TestCase):
         m=self.c.post("/api/missions",json={"brief":"5,000,000 MNT clothing store"},headers=self.h).json()["id"]
         self.assertEqual(self.c.post("/api/missions/"+m+"/approve",headers=self.h).status_code,409)
         self.assertFalse(self.c.get("/api/control",headers=self.h).json()["paid_execution_enabled"])
+
+    def test_local_workflow_checkpoint(self):
+        from worker import run_once
+        class TestProvider:
+            def generate(self,model,instructions,context):return "test artifact"
+        m=self.c.post("/api/missions",json={"brief":"5,000,000 MNT clothing store"},headers=self.h).json()["id"]
+        self.c.post("/api/missions/"+m+"/approve",headers=self.h)
+        run_once(TestProvider())
+        self.assertEqual(self.c.get("/api/missions",headers=self.h).json()[0]["status"],"creative_approval")
+        self.assertEqual(len(self.c.get("/api/missions/"+m+"/artifacts",headers=self.h).json()),5)
+        self.assertEqual(self.c.post("/api/missions/"+m+"/creative",headers=self.h).status_code,200)
+        run_once(TestProvider())
+        self.assertEqual(len(self.c.get("/api/missions/"+m+"/artifacts",headers=self.h).json()),12)
+        self.assertEqual(self.c.get("/api/missions",headers=self.h).json()[0]["status"],"review")
