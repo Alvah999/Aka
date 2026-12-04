@@ -1,0 +1,2 @@
+# Status
+Initial local vertical slice only: owner token, mission approval, SQLite persistence, three sequential real SDK agents, text outputs and Mongolian React interface. Not tested in live environment. No deployment. Remaining: all 33 roles, Supabase/MFA/RLS, durable retry/checkpointing, Redis, cost enforcement, tool integrations, artifacts beyond text, independent audit controls, final approval, complete localization, automated tests.
