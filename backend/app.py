@@ -20,6 +20,7 @@ def db():
 ROSTER=[
 ("Тэмүүлэн","Үйл ажиллагааны зохицуулагч"),("Сүлд","Хяналт, аудит"),("Тэнүүн","Стратегийн албаны дарга"),("Билгүүн","Зах зээлийн судлаач"),("Сондор","Бүтээлч захирал"),("Нандин","Брэнд дизайнер"),("Солонго","UI/UX дизайнер"),("Тэнгис","Хөгжүүлэгч"),("Уянга","Контент зохиолч"),("Хулан","Контентын албаны дарга"),("Эрмүүн","Маркетингийн албаны дарга"),("Золбоо","Үйл ажиллагааны менежер")]
 ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","Хэрэглэгчийн судлаач"),("Оюун","Нэршлийн мэргэжилтэн"),("Мишээл","Арт директор"),("Уран","График дизайнер"),("Эгшиг","Сав баглаа боодлын дизайнер"),("Анир","Хөдөлгөөнт дүрслэл"),("Тулга","Технологийн дарга"),("Огторгуй","3D дизайнер"),("Бат","QA инженер"),("Саруул","Дүрс бүтээгч"),("Дөлгөөн","Видео бүтээгч"),("Марал","Сошиал дизайнер"),("Энхжин","Сошиал менежер"),("Алтан","SEO мэргэжилтэн"),("Хүсэл","Кампанит ажлын стратегич"),("Мэргэн","Өгөгдлийн шинжээч"),("Түшиг","Борлуулалт"),("Анударь","Харилцагчийн менежер"),("Арвижих","Санхүү"),("Шударга","Гэрээний туслах")]
+from profiles import PROFILES
 def init():
     with db() as c:
         c.executescript("""
@@ -38,7 +39,7 @@ class Brief(BaseModel):
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
 def agents():
-    return [{"name":n,"role":r,"configured":n in ["Тэмүүлэн","Тэнүүн","Сүлд"]} for n,r in ROSTER]
+    return [{"name":n,"role":r,"configured":n in PROFILES,"department":PROFILES.get(n,{}).get("department",""),"instructions":PROFILES.get(n,{}).get("instructions",""),"tools":[]} for n,r in ROSTER]
 @app.get("/api/missions",dependencies=[Depends(auth)])
 def missions():
     with db() as c:
@@ -52,6 +53,7 @@ def create(b:Brief):
 @app.post("/api/missions/{id}/approve",dependencies=[Depends(auth)])
 def approve(id:str):
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:
             raise HTTPException(409,"Систем зогссон")
         if c.execute("UPDATE missions SET status='queued' WHERE id=? AND status='approval'",(id,)).rowcount!=1:
@@ -92,3 +94,15 @@ def finalize(id:str):
 def audit():
     with db() as c:
         return [dict(x) for x in c.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 100")]
+
+@app.post("/api/missions/{id}/retry",dependencies=[Depends(auth)])
+def retry(id:str):
+    with db() as c:
+        if c.execute("UPDATE missions SET status='approval' WHERE id=? AND status='failed'",(id,)).rowcount!=1:
+            raise HTTPException(409,"Дахин оролдох боломжгүй")
+        c.execute("INSERT INTO audit(event,mission) VALUES('retry_requested',?)",(id,))
+    return {"ok":True}
+
+@app.get("/api/integrations",dependencies=[Depends(auth)])
+def integrations():
+    return [{"name":n,"status":"not_connected"} for n in ["GitHub","Figma","Canva","Google Drive","Gmail","Google Calendar","Vercel","Image API","Video API"]] + [{"name":"OpenAI","status":"unverified" if os.getenv("OPENAI_API_KEY") and os.getenv("AKA_MODEL") else "not_configured"}]
