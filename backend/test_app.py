@@ -8,6 +8,13 @@ class TestFlow(unittest.TestCase):
         os.environ["AKA_OWNER_TOKEN"]="test-only"
         os.environ["AKA_EXECUTION_MODE"]="test"
         app.init()
+        if os.getenv("AKA_DATABASE_URL"):
+            with app.db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                c.execute("DELETE FROM artifacts")
+                c.execute("DELETE FROM audit")
+                c.execute("DELETE FROM missions")
+                c.execute("UPDATE controls SET stopped=0 WHERE id=1")
         self.c=TestClient(app.app)
         self.h={"Authorization":"Bearer test-only"}
     def tearDown(self): self.tmp.cleanup()
@@ -46,7 +53,8 @@ class TestFlow(unittest.TestCase):
     def test_download_scope(self):
         m=self.c.post("/api/missions",json={"brief":"test artifact download"},headers=self.h).json()["id"]
         with app.db() as c:
-            aid=c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэмүүлэн","Монгол текст")).lastrowid
+            c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэмүүлэн","Монгол текст"))
+            aid=c.execute("SELECT id FROM artifacts WHERE mission=? ORDER BY id DESC LIMIT 1",(m,)).fetchone()[0]
         path=f"/api/missions/{m}/artifacts/{aid}/download"
         self.assertEqual(self.c.get(path).status_code,401)
         r=self.c.get(path,headers=self.h)
