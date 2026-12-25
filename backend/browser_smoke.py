@@ -46,7 +46,7 @@ with sync_playwright() as p:
   page.click("#newMission button.primary")
   page.click('[data-action=approve]')
   page.wait_for_selector('[data-action=creative]')
-  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),page.evaluate("Array.from(document.querySelectorAll('*')).filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])")
   page.screenshot(path='AKA-'+str(w)+'.png',full_page=True)
   page.click("details:last-of-type summary")
   page.click('[data-action=creative]')
