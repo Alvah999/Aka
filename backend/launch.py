@@ -1,4 +1,4 @@
-"""Local single-user launcher. No external actions or model downloads."""
+"""Local single-user launcher. Connected services are opt-in."""
 import argparse
 import os
 import secrets
@@ -28,6 +28,14 @@ def main():
         os.environ.pop(key, None)
     folder = Path.home()/".aka-command"
     folder.mkdir(mode=0o700, exist_ok=True)
+    settings = folder/"personal.json"
+    if not args.demo and settings.exists():
+        import json
+        config=json.loads(settings.read_text())
+        for bank in ("tdb","khan"):
+            if config.get(bank):
+                os.environ["AKA_"+bank.upper()+"_STATEMENTS"]=config[bank]
+        os.environ["AKA_PERSONAL_LIVE"]="1" if config.get("live") else "0"
     token = secrets.token_urlsafe(24)
     os.environ.update(AKA_OWNER_TOKEN=token, AKA_EXECUTION_MODE="test" if args.demo else "local",
                       AKA_DB=str(folder/("demo.db" if args.demo else "local.db")))

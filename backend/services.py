@@ -15,7 +15,12 @@ def enabled():
 def api(service,method,url,**kw):
     if not enabled():
         raise RuntimeError("Live mode disabled")
-    token=os.environ["AKA_TIKTOK_TOKEN"] if service=="tiktok" else credential(service)
+    if service=="tiktok":
+        import keyring
+        token=os.getenv("AKA_TIKTOK_TOKEN") or keyring.get_password("AKA-OS","tiktok")
+        if not token:raise RuntimeError("Connect TikTok")
+    else:
+        token=credential(service)
     headers=kw.pop("headers",{})
     headers["Authorization"]="Bearer "+token
     response=httpx.request(method,url,headers=headers,timeout=90,trust_env=False,**kw)

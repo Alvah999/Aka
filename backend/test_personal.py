@@ -78,3 +78,30 @@ class Personal(unittest.TestCase):
     def test_lyrics(self):
         self.assertEqual(timeline("lyrics","[00:01.50] hello")[1][0],1.5)
         self.assertRaises(ValueError,timeline,"lyrics","untimed")
+
+    def test_synced_bank(self):
+        from pathlib import Path
+        root=Path(os.environ["AKA_MEDIA_DIR"])
+        (root/"statement.csv").write_text("date,memo,amount\n2026-12-25,coffee,-4000\n")
+        with patch.dict(os.environ,AKA_EXECUTION_MODE="local",AKA_TDB_STATEMENTS=str(root)):
+            r=self.c.get(self.base+"bank/tdb?date=1&description=2&amount=3")
+            self.assertEqual(r.json()["net"],"-4000")
+            self.assertNotIn("coffee",r.text)
+
+    def test_youtube(self):
+        post=dict(platform="youtube",account="channel-id",title="test",caption="demo",visibility="private",kids=0)
+        from unittest.mock import Mock
+        with patch.object(services,"enabled",return_value=True),patch.object(services,"identity",return_value=("channel-id","Demo")),patch.object(services,"api") as api:
+            api.side_effect=[Mock(headers={"location":"https://www.googleapis.com/upload/example"}),Mock(json=lambda:{"status":{"privacyStatus":"private"},"id":"video"})]
+            self.assertEqual(services.deliver(post,b"media"),("uploaded_private","video"))
+            self.assertEqual(api.call_args_list[0].kwargs["json"]["status"]["privacyStatus"],"private")
+
+    def test_tiktok(self):
+        post=dict(platform="tiktok",account="user")
+        with patch.object(services,"enabled",return_value=True),patch.object(services,"identity",return_value=("user","Demo")),patch.object(services,"api") as api,patch.object(services.httpx,"put") as put:
+            api.return_value.json.return_value={"data":{"upload_url":"https://open-upload.tiktokapis.com/test","publish_id":"p"}}
+            self.assertEqual(services.deliver(post,b"media"),("draft_uploaded","p"))
+            self.assertEqual(put.call_args.kwargs["headers"]["Content-Range"],"bytes 0-4/5")
+            api.return_value.json.return_value={"data":{"upload_url":"https://wrong.example/test","publish_id":"p"}}
+            self.assertRaises(ValueError,services.deliver,post,b"media")
+            put.assert_called_once()
