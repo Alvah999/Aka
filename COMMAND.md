@@ -11,3 +11,7 @@ One local model writes sequential text drafts under 33 possible roles. After Ð¡Ð
 The page checks for updates every three seconds while visible. A queued job needs a running worker. Stop pauses the queue and discards in-flight output when it returns. Resume requires fresh approval. Retrying preserves drafts and the 24-attempt ceiling. Legacy missions retain the original brand team. Keep a database backup before upgrading.
 
 Run python -m unittest test_app inside backend. Browser tests use Playwright Chromium with a synthetic provider and temporary database. Screenshots contain test data only.
+
+## Windows trial
+
+Extract the archive. Install Python 3.12 with the Windows py launcher. Open Start.cmd and allow pip to install FastAPI and Uvicorn in a local virtual environment. Choose D for a simulated walkthrough, or L for real drafts using an already running Ollama installation with a local model. Paste the temporary owner token printed in the console into the login screen. Keep the console open. Press Ctrl+C to stop. The launcher uses port 8000 and keeps separate demo and real SQLite files in ~/.aka-command. Run only one launcher at a time. The launcher does not use the Compose database.

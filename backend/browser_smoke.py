@@ -48,7 +48,7 @@ with sync_playwright() as p:
   page.wait_for_selector('[data-action=creative]')
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   page.screenshot(path='AKA-'+str(w)+'.png',full_page=True)
-  page.click("details:last-child summary")
+  page.click("details:last-of-type summary")
   page.click('[data-action=creative]')
   page.wait_for_selector('[data-action=finalize]')
   with page.expect_download() as download:page.click('[data-file=report]')
