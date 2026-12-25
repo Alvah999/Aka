@@ -15,6 +15,7 @@ UB=timezone(timedelta(hours=8))
 
 def init():
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         c.execute("""CREATE TABLE IF NOT EXISTS social_jobs(
             id TEXT PRIMARY KEY, week TEXT, due BIGINT, platform TEXT, account TEXT,
             label TEXT, title TEXT, caption TEXT, visibility TEXT, kids INTEGER,
