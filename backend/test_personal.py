@@ -28,6 +28,7 @@ class Personal(unittest.TestCase):
     def test_api_auth(self):
         self.assertEqual(TestClient(app.app).get(self.base+"overview").status_code,401)
         self.assertEqual(self.c.get(self.base+"inbox").status_code,409)
+        personal.init()
     def test_weekly(self):
         a,b=self.setup_job(),self.setup_job()
         week=self.jobs()[0]["week"]
