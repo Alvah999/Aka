@@ -62,3 +62,55 @@ class TestFlow(unittest.TestCase):
         self.assertEqual(r.status_code,200)
         self.assertIn("&lt;script&gt;",r.text)
         self.assertNotIn("<script>",r.text)
+
+    def test_routing_and_handoffs(self):
+        from teams import TEAMS
+        from worker import run_once
+        from profiles import PROFILES
+        self.assertEqual(set(PROFILES), {n for _,team in TEAMS.values() for n in team})
+        self.assertEqual(self.c.get("/api/command").status_code,401)
+        self.assertEqual(self.c.post("/api/missions",headers=self.h,json={"brief":"hello","team":"other"}).status_code,422)
+        for key,brief in zip(TEAMS,["new brand","mobile app","кампанит ажил","видео хийх","packaging","sales proposal"]):
+            calls=[]
+            class Model:
+                def generate(self,model,instructions,context):
+                    calls.append(context)
+                    return "draft output"
+            mid=self.c.post("/api/missions",headers=self.h,json={"brief":brief,"team":"auto"}).json()["id"]
+            def snapshot():
+                return self.c.get("/api/command?selected="+mid,headers=self.h).json()
+            def action(a):
+                self.assertEqual(self.c.post("/api/missions/"+mid+"/"+a,headers=self.h).status_code,200)
+            self.assertEqual(snapshot()["team"],key)
+            action("approve")
+            run_once(Model())
+            if key!="business":
+                self.assertEqual(snapshot()["active"]["status"],"creative_approval")
+                self.assertEqual(snapshot()["outputs"][-1]["agent"],"Сондор")
+                action("creative")
+                run_once(Model())
+            self.assertEqual([o["agent"] for o in snapshot()["outputs"]],TEAMS[key][1])
+            self.assertIn("Тэмүүлэн: draft output",calls[-1])
+            self.assertTrue(all(c.startswith(brief) for c in calls))
+            action("finalize")
+
+    def test_interrupt_and_retry(self):
+        from worker import run_once, Unavailable
+        mid=self.c.post("/api/missions",headers=self.h,json={"brief":"brief test","team":"film"}).json()["id"]
+        def post(path):
+            self.assertEqual(self.c.post("/api/"+path,headers=self.h).status_code,200)
+        path="missions/"+mid+"/"
+        post(path+"approve")
+        class Interrupted:
+            def generate(self,*args):
+                post("control/stop")
+                return "discard"
+        run_once(Interrupted())
+        post("control/resume")
+        post(path+"approve")
+        class Offline:
+            def generate(self,*args):
+                raise Unavailable()
+        run_once(Offline())
+        post(path+"retry")
+        self.assertEqual(self.c.get("/api/"+path+"artifacts",headers=self.h).json(),[])

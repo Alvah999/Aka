@@ -1,0 +1,25 @@
+name: Command center
+on:
+  push:
+    paths: [backend/**, .github/workflows/command.yml]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt playwright
+      - run: python -m playwright install chromium
+      - run: python browser_smoke.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: command-center-previews
+          path: backend/AKA-*.png

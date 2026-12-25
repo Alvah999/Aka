@@ -1,0 +1,13 @@
+# AKA OS command center
+
+Start the existing local Compose stack with one worker and an approved, preloaded Ollama model as described in README.md. Rebuild both API and worker together. Visit http://127.0.0.1:8000/ and enter AKA_OWNER_TOKEN. The command center runs directly from FastAPI. The separate Vite client remains available for the original workflow.
+
+For a single-machine trial with SQLite and local Ollama, install backend/requirements.txt, set AKA_OWNER_TOKEN to a private random value, AKA_EXECUTION_MODE to local and AKA_LOCAL_MODEL to the exact installed tag. Run uvicorn app:app and python worker.py in separate terminals inside backend with the same settings. Keep the API on loopback.
+
+Choose Шинэ даалгавар. Write a brief in Mongolian or English. Auto selection uses the first matching keyword group in teams.py, defaulting to brand. Select a specific team to override it before submission. Review the team and start work. For a different team, submit another brief and leave the first unapproved.
+
+One local model writes sequential text drafts under 33 possible roles. After Сондор, review the creative direction and approve to continue. Business proposals skip the creative step. Сүлд provides the last draft for your review. Finalization records acceptance. No external publishing, email, image, video or code execution occurs.
+
+The page checks for updates every three seconds while visible. A queued job needs a running worker. Stop pauses the queue and discards in-flight output when it returns. Resume requires fresh approval. Retrying preserves drafts and the 24-attempt ceiling. Legacy missions retain the original brand team. Keep a database backup before upgrading.
+
+Run python -m unittest test_app inside backend. Browser tests use Playwright Chromium with a synthetic provider and temporary database. Screenshots contain test data only.

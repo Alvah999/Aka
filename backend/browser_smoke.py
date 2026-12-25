@@ -1,0 +1,60 @@
+"""Run with Playwright Chromium in an isolated, temporary test database."""
+import os
+import tempfile
+import threading
+import time
+import uvicorn
+from playwright.sync_api import sync_playwright
+
+tmp = tempfile.TemporaryDirectory()
+for key in ("AKA_DATABASE_URL","AKA_REDIS_URL"):
+    os.environ.pop(key,None)
+os.environ.update(AKA_OWNER_TOKEN="example", AKA_DB=tmp.name+"/ui.db", AKA_EXECUTION_MODE="test")
+import app, worker
+
+class Fake:
+    def generate(self,*args):
+        time.sleep(.1)
+        return "Туршилтын ноорог <script>alert(1)</script>"
+
+def loop():
+    while True:
+        worker.run_once(Fake())
+        time.sleep(.1)
+
+server = uvicorn.Server(uvicorn.Config(app.app, host="127.0.0.1", port=8812, log_level="warning"))
+threading.Thread(target=server.run,daemon=True).start()
+for _ in range(100):
+    if server.started:
+        break
+    time.sleep(.05)
+assert server.started
+threading.Thread(target=loop,daemon=True).start()
+with sync_playwright() as p:
+ b=p.chromium.launch()
+ for w in (1340,390):
+  page=b.new_page(viewport={"width":w,"height":920})
+  page.set_default_timeout(10000)
+  page.on('pageerror',lambda e:print(e))
+  page.goto("http://127.0.0.1:8812")
+  page.fill("#key","example")
+  page.click("#login button")
+  page.click("#people")
+  assert page.locator('#directory .panel').count()==33
+  page.click("#create")
+  page.fill("#brief","Net Property төслийн 30 секундийн видео зохиол гарга.")
+  page.click("#newMission button.primary")
+  page.click('[data-action=approve]')
+  page.wait_for_selector('[data-action=creative]')
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  page.screenshot(path='AKA-'+str(w)+'.png',full_page=True)
+  page.click("details:last-child summary")
+  page.click('[data-action=creative]')
+  page.wait_for_selector('[data-action=finalize]')
+  with page.expect_download() as download:page.click('[data-file=report]')
+  assert download.value.suggested_filename=='report.json'
+  page.click('[data-action=finalize]')
+  page.wait_for_selector('.hero:has-text("Дууссан")')
+  page.click('#logout')
+  page.wait_for_selector('#login')
+  print(w,"passed")
