@@ -38,6 +38,7 @@ def main():
     s=advance("creative")
     assert s["active"]["status"]=="review",s["active"]
     assert first["plan"]==s["plan"] and first["notes"]==s["notes"][:2]
+    assert len({a["task"] for a in s["plan"]})==len(s["plan"])
     names=["Тэмүүлэн"]+[a["agent"] for a in s["plan"]]
     assert names[-1]=="Сүлд" and len(names)>=4
     assert [o["agent"] for o in s["outputs"]]==names

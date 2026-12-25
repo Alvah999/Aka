@@ -165,3 +165,15 @@ class TestFlow(unittest.TestCase):
         s=self.c.get("/api/command",headers=self.h).json()
         self.assertEqual(s["active"]["status"],"blocked")
         self.assertEqual(s["notes"]+s["outputs"]+s["plan"],[])
+
+    def test_duplicate_tasks_use_selected_roles(self):
+        from delegation import delegate
+        from profiles import PROFILES
+        from teams import TEAMS
+        class Model:
+            def structured(self,*args):
+                return dict(assignments=[dict(agent=n,task="same task") for n in ("Мишээл","Саруул")])
+        plan=delegate(Model(),"coffee shop film",TEAMS["film"][1])
+        self.assertEqual([s["agent"] for s in plan],["Сондор","Мишээл","Саруул","Сүлд"])
+        self.assertEqual(plan[1]["task"],PROFILES["Мишээл"]["instructions"])
+        self.assertNotEqual(plan[1]["task"],plan[2]["task"])

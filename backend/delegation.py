@@ -56,6 +56,12 @@ def delegate(provider, brief, pool):
         name = item["agent"]
         if name not in tasks:
             tasks[name] = clean(item.get("task"),300)
+    # Small models sometimes copy the brief into every assignment.
+    # Keep the model's chosen team and use distinct profile duties on collisions.
+    normalized = [" ".join(task.casefold().split()) for task in tasks.values()]
+    for name, key in zip(tasks, normalized):
+        if normalized.count(key) > 1 or key == " ".join(brief.casefold().split()):
+            tasks[name] = PROFILES[name]["instructions"]
     if "Сондор" in pool:
         tasks = {"Сондор":PROFILES["Сондор"]["instructions"], **tasks}
     tasks["Сүлд"] = PROFILES["Сүлд"]["instructions"]
@@ -67,8 +73,8 @@ def collaborate(provider, brief, plan, index, history, drafts):
     recipient = plan[index+1]["agent"] if index+1<len(plan) else "CEO"
     data = dict(brief=brief, assignment=step["task"], recipient=recipient,
                 inbox=[n["message"] for n in history if n["recipient"]==name],
-                shared_memory=[(n["sender"],n["memory"]) for n in history],
-                drafts=[(a["agent"],a["content"][:1200]) for a in drafts])
+                shared_memory=[(n["sender"],n["memory"]) for n in history if n["sender"]!="Тэмүүлэн"],
+                drafts=[(a["agent"],a["content"][:1200]) for a in drafts if a["agent"]!="Тэмүүлэн"])
     draft_limit, note_limit = (360, 96) if compact() else (1600, 320)
     response = provider.structured(
         "Use the language of the original brief. Write a short original draft, one sentence for the next agent "
