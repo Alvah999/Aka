@@ -8,6 +8,14 @@ from local_ai import LocalOnly
 from queue_signal import connection
 from worker import run_once
 
+class ObservedModel(LocalOnly):
+    def structured(self, instructions, data, schema, tokens):
+        try:
+            return super().structured(instructions, data, schema, tokens)
+        except Exception as exc:
+            print("Synthetic model call failed:",type(exc).__name__,str(exc)[:100])
+            raise
+
 def main():
     assert os.environ["AKA_DATABASE_URL"].startswith("postgresql://aka:ci_test@127.0.0.1:")
     assert os.environ["AKA_REDIS_URL"]=="redis://127.0.0.1:6379/0"
@@ -19,7 +27,7 @@ def main():
     def advance(action):
         assert client.post(f"/api/missions/{mid}/{action}").is_success
         assert connection().brpop("aka:work",timeout=3)
-        assert run_once(LocalOnly())
+        assert run_once(ObservedModel())
         s=view()
         Path("live-evidence").mkdir(exist_ok=True)
         Path("live-evidence",action+".json").write_text(json.dumps(s,ensure_ascii=False,indent=2))
