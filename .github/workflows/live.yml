@@ -1,7 +1,7 @@
 name: Live local integration
 on:
   push:
-    branches: [main]
+    branches: [main, codex/aka-delegation]
     paths: [backend/**, compose.yaml, .github/workflows/live.yml]
   workflow_dispatch:
 permissions:
@@ -48,7 +48,9 @@ jobs:
           docker exec aka-ollama ollama pull "$AKA_LOCAL_MODEL"
       - name: Live workflow
         working-directory: backend
-        run: python live_test.py
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then python live_test.py; fi
+          python live_delegation.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,3 +60,4 @@ jobs:
       - name: Cleanup
         if: always()
         run: docker rm -f aka-ollama || true
+

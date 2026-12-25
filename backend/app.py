@@ -11,6 +11,7 @@ ROSTER=[
 ("Тэмүүлэн","Үйл ажиллагааны зохицуулагч"),("Сүлд","Хяналт, аудит"),("Тэнүүн","Стратегийн албаны дарга"),("Билгүүн","Зах зээлийн судлаач"),("Сондор","Бүтээлч захирал"),("Нандин","Брэнд дизайнер"),("Солонго","UI/UX дизайнер"),("Тэнгис","Хөгжүүлэгч"),("Уянга","Контент зохиолч"),("Хулан","Контентын албаны дарга"),("Эрмүүн","Маркетингийн албаны дарга"),("Золбоо","Үйл ажиллагааны менежер")]
 ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","Хэрэглэгчийн судлаач"),("Оюун","Нэршлийн мэргэжилтэн"),("Мишээл","Арт директор"),("Уран","График дизайнер"),("Эгшиг","Сав баглаа боодлын дизайнер"),("Анир","Хөдөлгөөнт дүрслэл"),("Тулга","Технологийн дарга"),("Огторгуй","3D дизайнер"),("Бат","QA инженер"),("Саруул","Дүрс бүтээгч"),("Дөлгөөн","Видео бүтээгч"),("Марал","Сошиал дизайнер"),("Энхжин","Сошиал менежер"),("Алтан","SEO мэргэжилтэн"),("Хүсэл","Кампанит ажлын стратегич"),("Мэргэн","Өгөгдлийн шинжээч"),("Түшиг","Борлуулалт"),("Анударь","Харилцагчийн менежер"),("Арвижих","Санхүү"),("Шударга","Гэрээний туслах")]
 from profiles import PROFILES, SPECIALISTS
+import delegation
 from teams import TEAMS, route, team_for
 def init():
     with db() as c:
@@ -27,6 +28,7 @@ def init():
         CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, mission TEXT NOT NULL, agent TEXT NOT NULL, content TEXT NOT NULL);
             """)
         c.execute("CREATE TABLE IF NOT EXISTS mission_teams(mission TEXT PRIMARY KEY, team TEXT NOT NULL)")
+        delegation.init_tables(c)
         for n,r in ROSTER:
             p=PROFILES.get(n,{})
             c.execute("INSERT OR IGNORE INTO employee_profiles VALUES(?,?,?,?,?)",(n,r,p.get("department",""),p.get("instructions",""),int(n in PROFILES)))
@@ -38,6 +40,7 @@ def auth(authorization: str=Header(default="")):
     if not token or not secrets.compare_digest(authorization,"Bearer "+token):
         raise HTTPException(401,"Нэвтрэх эрхгүй")
 class Brief(BaseModel):
+    autonomous: bool=False
     team: str="brand"
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
@@ -57,6 +60,8 @@ def create(b:Brief):
     with db() as c:
         c.execute("INSERT INTO missions(id,brief,status) VALUES(?,?,?)",(id,b.brief,"approval"))
         c.execute("INSERT INTO mission_teams VALUES(?,?)", (id, team))
+        if b.autonomous:
+            c.execute("INSERT INTO delegations(mission) VALUES(?)", (id,))
     return {"id":id}
 @app.post("/api/missions/{id}/approve",dependencies=[Depends(auth)])
 def approve(id:str):
@@ -190,5 +195,7 @@ def command(selected: str = ""):
             team = team_for(c, active["id"])
             outputs = [dict(r) for r in c.execute("SELECT * FROM artifacts WHERE mission=? ORDER BY id", (active["id"],))]
         return dict(stopped=stopped, missions=rows, active=active, team=team,
+                    plan=delegation.read_plan(c,active["id"]) if active else None,
+                    notes=delegation.notes(c,active["id"]) if active else [],
                     teams=TEAMS, roles=dict(ROSTER), outputs=outputs,
                     mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
