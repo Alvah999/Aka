@@ -199,3 +199,17 @@ def command(selected: str = ""):
                     notes=delegation.notes(c,active["id"]) if active else [],
                     teams=TEAMS, roles=dict(ROSTER), outputs=outputs,
                     mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
+
+import personal
+personal.init()
+app.include_router(personal.router,prefix="/api/personal",dependencies=[Depends(auth)])
+
+@app.get("/personal",include_in_schema=False)
+def personal_console():
+    from fastapi.responses import FileResponse
+    return FileResponse(Path(__file__).with_name("personal.html"),headers={"Cache-Control":"no-store"})
+
+@app.on_event("startup")
+def start_calendar():
+    import threading
+    threading.Thread(target=personal.scheduler,daemon=True).start()

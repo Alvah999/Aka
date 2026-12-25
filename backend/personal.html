@@ -1,0 +1,140 @@
+<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKA OS · Хувийн төв</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6fb;color:#26233d;font:15px/1.55 "Segoe UI",Arial,sans-serif}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:white;padding:17px 5%;border-bottom:1px solid #e7e5ef}a{color:#6244ce;text-decoration:none;font-weight:700}main{width:min(1120px,94%);margin:30px auto}button,input,select,textarea{font:inherit;color:inherit;max-width:100%;padding:10px 13px;border:1px solid #deddea;border-radius:12px;background:white}button{cursor:pointer;font-weight:600}button:hover{border-color:#7156ce}button:disabled{opacity:.55;cursor:wait}input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}label{display:block;margin:13px 0}textarea{resize:vertical;min-height:105px}button.primary,.on{color:white;background:#6444d8;border-color:#6444d8}h1,h2,h3,p{margin:0 0 12px}h1{font-size:29px;letter-spacing:-1px}h2{font-size:20px}h3{font-size:16px}.box{background:white;border:1px solid #e6e5ee;border-radius:20px;padding:22px;min-width:0;margin-bottom:16px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}small,.muted{color:#66647b;font-size:13px}.pill{background:#eeebff;color:#5438b0;padding:6px 11px;border-radius:15px;font-size:13px}nav{margin:18px 0}.banner{color:#fff;background:radial-gradient(ellipse at top right,#9274ed,transparent 58%),#32255f;border-radius:22px;padding:24px;margin-bottom:18px}.banner p{margin:0}#error{position:sticky;top:0;z-index:5;background:#fff0df;color:#7a341c;padding:12px}#error:empty,[hidden]{display:none!important}.row>*{min-width:0}.row>label{flex:1;min-width:100px}video{display:block;max-width:100%;max-height:340px;margin:12px auto;background:#17142d;border-radius:15px}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.post{border-top:1px solid #e8e6ef;padding:14px 0}.post:first-child{border:0}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#6644da}.metric{font-size:21px;font-weight:650}.spacer{flex:1}#login{max-width:440px;margin:10vh auto}@media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr);gap:0}main{margin-top:16px}.box{padding:16px}nav button{font-size:13px;padding:8px}.banner{padding:18px}}
+</style>
+<header><a href="/">← AKA OS</a><b>Хувийн төв</b><div class="spacer"></div><span id="mode" class="pill">Түгжээтэй</span><button id="exit" hidden>Гарах</button></header>
+<main><div id="error" role="alert"></div>
+<form class="box" id="login"><h1>Хувийн төв</h1><label>Эзэмшигчийн түлхүүр<input type="password" id="token" autocomplete="off" required></label><button class="primary">Нэвтрэх</button></form>
+<div id="console" hidden>
+<nav><button class="on" data-tab="studio">Контент</button><button data-tab="calendar">7 хоногийн хуваарь</button><button data-tab="finance">Санхүү</button><button data-tab="mail">Gmail</button></nav>
+<section id="studio"><div class="banner"><h1>Бүтээлч студи</h1><p>Дөлгөөн, Уянга болон Энхжинтэй хамт контентоо бэлтгээрэй.</p></div>
+<div class="grid"><div class="box"><h2>01 &nbsp; Бичвэр ба видео</h2>
+<label>Төрөл<select id="kind"><option value="tech">Технологийн видео</option><option value="info">Мэдээллийн пост</option><option value="lyrics">Дууны үг · LRC</option></select></label>
+<label>Гарчиг<input id="title" maxlength="100" placeholder="AKA OS хэрхэн ажилладаг вэ?"></label>
+<label>Сэдэв, эх материал эсвэл бэлэн текст<textarea id="script" rows="7" maxlength="8000" placeholder="Нэг мөр нь нэг кадр болно."></textarea></label>
+<small id="hint">Нэг мөр бүрийг 4 секунд харуулна. AI ашиглавал эх материалаа тусад нь хадгалаарай.</small>
+<div class="row" style="margin:14px 0"><button id="write">AI-аар бичүүлэх</button><button class="primary" id="render">Видео үүсгэх</button></div>
+<label>Эсвэл бэлэн MP4 оруулах · 60 MB<input type="file" id="file" accept="video/mp4"></label>
+<small>Үүсгэсэн видео дуугүй. Зөвшөөрөлтэй эх материал ашиглана уу.</small>
+<video playsinline controls id="preview" hidden></video><a id="save" hidden download="aka.mp4">MP4 татах ↓</a></div>
+<div class="box"><h2>02 &nbsp; Нийтлэх төлөвлөгөө</h2>
+<label>Платформ<select id="platform"><option value="instagram">Instagram Personal · гараар</option><option value="tiktok">TikTok · ноорог</option><option value="youtube">YouTube · видео</option></select></label>
+<label>Холболт<select id="delivery"><option value="manual">Сануулах, өөрөө нийтлэх</option></select></label>
+<div id="yt" hidden><label>Харагдац<select id="visibility"><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label><label><input type="checkbox" id="kids"> Хүүхдэд зориулсан видео</label></div>
+<label>Тайлбар<textarea id="caption" maxlength="2000"></textarea></label>
+<label>Нийтлэх цаг · Улаанбаатар (UTC+8)<input id="date" type="datetime-local"></label>
+<p class="muted" id="routing"></p><button class="primary" id="add">Хуваарьт нэмэх</button>
+<p style="margin-top:14px" class="muted">Долоо хоногийн хуваарийг баталсны дараа л ажиллана. Компьютер болон AKA OS ажиллаж байх шаардлагатай.</p></div></div></section>
+<section id="calendar" hidden><div class="row"><h1>Нийтлэх хуваарь</h1><div class="spacer"></div><button id="refresh">Шинэчлэх</button></div>
+<p class="muted">Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p>
+<div id="weeks"></div></section>
+<section id="finance" hidden><div class="banner"><h1>Арвижих · Санхүү</h1><p>Хуулгаас орлого, зарлага, мөнгөн урсгалаа шалгаарай. Зөвхөн төгрөгийн данс.</p></div>
+<div class="grid"><div class="box"><label>Банк<select id="bank"><option>TDB</option><option>Khan Bank</option></select></label>
+<label>iPhone-оос шилжүүлсэн XLSX эсвэл UTF-8 CSV<input type="file" id="statement" accept=".csv,.xlsx"></label>
+<p class="muted">Баганын дугаарыг A = 1, B = 2 гэж оруулна. Ашиглахгүй баганад 0 оруулна уу. Дүн эсвэл Орлого, Зарлага гэсэн хоёр баганыг сонгоно.</p>
+<div class="row"><label>Эхэнд алгасах мөр<input type="number" id="skip" min="0" value="1"></label><label>Огноо<input type="number" id="day" min="1" value="1"></label><label>Гүйлгээний утга<input type="number" id="desc" min="0" value="2"></label></div>
+<div class="row"><label>Дүн (+/−)<input type="number" id="amount" value="3" min="0"></label><label>Орлого<input type="number" id="credit" value="0" min="0"></label><label>Зарлага<input type="number" id="debit" value="0" min="0"></label></div>
+<button id="parse" class="primary">Тооцоолох</button> <button id="sync">iCloud · Сүүлийн хуулга</button></div><div class="box"><h2>Хуулгын тойм</h2><div id="totals">Файлыг дотоод сервер түр боловсруулна. Агентын санах ойд орохгүй.</div></div></div></section>
+<section id="mail" hidden><div class="banner"><h1>Тэмүүлэн · Gmail</h1><p>Сүүлийн 10 захидлын хэсгийг уншина. Архивлах эсвэл хариу илгээх бүрд та батална.</p></div>
+<button id="inbox">Захидал унших</button> <span id="address"></span><div id="messages" style="margin-top:14px"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id)
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let token='',state,media,link
+const ub=t=>new Date((t+28800)*1000).toISOString().slice(0,16)
+async function api(url,body,blob=false){
+ const raw=body instanceof Blob
+ const res=await fetch('/api/personal/'+url,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':raw?'application/octet-stream':'application/json'},body:raw?body:JSON.stringify(body),cache:'no-store'})
+ if(!res.ok){const data=await res.json().catch(()=>({}));throw Error(typeof data.detail==='string'?data.detail:'Алдаа '+res.status)}
+ return blob?res.blob():res.json()
+}
+async function run(fn){$('error').textContent='';document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ try{await fn()}catch(e){$('error').textContent=e.message}finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
+function tab(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='calendar')display()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab))
+$('exit').onclick=()=>location.reload()
+$('login').onsubmit=e=>{e.preventDefault();token=$('token').value.trim();$('token').value='';run(async()=>{await refresh();$('login').hidden=true;$('console').hidden=$('exit').hidden=false;routes()})}
+async function refresh(){state=await api('overview');$('mode').textContent=state.stopped?'Түр зогссон':state.live?'Гадаад үйлдэл нээлттэй':'Дотоод горим';display()}
+$('refresh').onclick=()=>run(refresh)
+$('date').value=ub(Date.now()/1000+86400).slice(0,11)+'20:00'
+function routes(){
+ const p=$('platform').value
+ $('delivery').options.length=1
+ if(state.live&&p!=='instagram')$('delivery').add(new Option('Зөвшөөрсөн данс руу илгээх','api'))
+ $('yt').hidden=p!=='youtube'
+ $('routing').textContent={instagram:'Хувийн данс. MP4-өө татаж аваад Instagram-аас нийтэлнэ.',tiktok:'API холбосон үед TikTok inbox-д ноорог очно. Тайлбараа хуулж, утсан дээрээ нийтэлнэ.',youtube:'API холбосон үед сонгосон харагдацаар байршуулна.'}[p]
+}
+$('platform').onchange=routes
+$('kind').onchange=()=>{const l=$('kind').value==='lyrics';$('write').hidden=l;$('hint').textContent=l?'[00:00.00] 中文 | Pinyin | Монгол — өөрийн LRC мөрүүдийг оруулна уу.':'Нэг мөр = 4 секунд.'}
+function show(blob){if(link)URL.revokeObjectURL(link);media=blob;link=URL.createObjectURL(blob);$('preview').src=$('save').href=link;$('preview').hidden=$('save').hidden=false}
+$('file').onchange=()=>{if($('file').files[0])show($('file').files[0])}
+$('write').onclick=()=>run(async()=>{$('script').value=(await api('write',{kind:$('kind').value,text:$('script').value})).text})
+$('render').onclick=()=>run(async()=>show(await api('render',{kind:$('kind').value,title:$('title').value,text:$('script').value},true)))
+$('add').onclick=()=>run(async()=>{
+ if(!media||!$('title').value.trim()||!$('date').value)throw Error('Видео, гарчиг, цаг сонгоно уу.')
+ const p=$('platform').value
+ const payload={platform:p,title:$('title').value,caption:$('caption').value,due:Date.parse($('date').value+':00+08:00')/1000,visibility:$('visibility').value,kids:$('kids').checked,account:'manual'}
+ const selected=media
+ if($('delivery').value==='api')payload.account=(await api('account/'+p)).key
+ payload.digest=(await api('video',selected)).digest
+ await api('posts',payload);await refresh();tab('calendar')
+})
+function display(){
+ const groups=new Map()
+ for(const j of state.jobs){if(!groups.has(j.week))groups.set(j.week,[]);groups.get(j.week).push(j)}
+ $('weeks').innerHTML=''
+ if(!groups.size)$('weeks').textContent='Төлөвлөсөн нийтлэл алга.'
+ for(const [week,jobs] of groups){
+  const box=document.createElement('div');box.className='box'
+  box.innerHTML='<h2>'+esc(week)+'</h2>'+jobs.map(j=>'<article class="post"><div class="row">'+(j.state==='draft'?'<input type="checkbox" aria-label="Сонгох" value="'+j.id+'">':'')+'<b>'+esc(j.title)+'</b><span class="pill">'+esc(j.platform)+' · '+esc(j.state)+'</span></div><p>'+ub(j.due).replace('T',' ')+' · '+esc(j.label)+' '+(j.account==='manual'?'(Гараар)':esc(j.account))+(j.platform==='youtube'?' · '+esc(j.visibility)+(j.kids?' · Kids':' · General'):'')+'</p><pre>'+esc(j.caption)+'</pre><small>'+esc(j.receipt)+'</small><div class="row"><button data-watch="'+j.digest+'">Үзэх / татах</button><button data-ics="'+j.id+'">Календарь ↓</button>'+(['draft','scheduled'].includes(j.state)?'<button data-cancel="'+j.id+'">Цуцлах</button>':'')+'</div></article>').join('')+(jobs.some(j=>j.state==='draft')?'<button class="primary" data-approve>Сонгосон багцыг батлах</button>':'')
+  box.onclick=e=>run(async()=>{
+   const b=e.target.closest('button');if(!b)return
+   if(b.dataset.watch){show(await api('video/'+b.dataset.watch,undefined,true));tab('studio');$('preview').scrollIntoView();return}
+   if(b.dataset.ics){const j=jobs.find(x=>x.id===b.dataset.ics);const a=document.createElement('a');const stamp=n=>new Date(n*1000).toISOString().replace(/[-:]/g,'').split('.')[0]+'Z';a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AKA OS//MN','BEGIN:VEVENT','UID:'+j.id+'@aka.local','DTSTAMP:'+stamp(Date.now()/1000),'DTSTART:'+stamp(j.due),'DTEND:'+stamp(j.due+600),'SUMMARY:AKA '+j.platform,'BEGIN:VALARM','TRIGGER:-PT5M','ACTION:DISPLAY','DESCRIPTION:AKA '+j.platform,'END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n')],{type:'text/calendar'}));a.download='AKA.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);return}
+   if(b.dataset.cancel&&confirm('Цуцлах уу?'))await api('cancel/'+b.dataset.cancel,{})
+   if(b.hasAttribute('data-approve')){
+    const ids=[...box.querySelectorAll('input:checked')].map(x=>x.value)
+    if(!ids.length)throw Error('Нийтлэл сонгоно уу.')
+    const lines=jobs.filter(j=>ids.includes(j.id)).map(j=>[j.title,j.platform,j.label,j.account,ub(j.due),j.platform==='youtube'?j.visibility:'',j.caption].join(' / '))
+    if(!confirm(week+' · '+ids.length+' нийтлэлийг батлах уу?\n'+lines.join('\n')))return
+    await api('approve',{week,ids})
+   }
+   await refresh()
+  })
+  $('weeks').append(box)
+ }
+}
+function calculate(sync){return run(async()=>{
+ const file=$('statement').files[0];if(!file&&!sync)throw Error('Файл оруулна уу.')
+ $('totals').textContent=''
+ const q=new URLSearchParams({date:$('day').value,description:$('desc').value,amount:$('amount').value,credit:$('credit').value,debit:$('debit').value,skip:$('skip').value})
+ const r=sync?await api('bank/'+($('bank').selectedIndex?'khan':'tdb')+'?'+q):await api('statement?'+q,file),money=n=>Number(n).toLocaleString('mn-MN')+' ₮'
+ $('totals').innerHTML='<b>'+esc($('bank').value)+(r.modified?' · '+ub(r.modified):'')+'</b> · '+r.count+' мөр · Алгассан '+r.skipped+'<p>Орлого '+money(r.incoming)+'<br>Зарлага '+money(r.outgoing)+'</p><div class="metric">Цэвэр урсгал '+money(r.net)+'</div>'+Object.entries(r.categories).map(([k,v])=>'<p>'+esc(k)+' · '+money(v)+'</p>').join('')+'<small>Ангилал ойролцоо. Өөрийн данс хоорондын шилжүүлэг, давхардал, алгассан мөрийг шалгаарай.</small>'
+})}
+$('parse').onclick=()=>calculate(false)
+$('sync').onclick=()=>calculate(true)
+async function loadMail(){
+ const d=await api('inbox');$('address').textContent=d.account;$('messages').innerHTML=''
+ for(const m of d.items){
+  const box=document.createElement('article');box.className='box'
+  box.innerHTML='<h3>'+esc(m.subject)+'</h3><small>'+esc(m.sender)+'</small><pre>'+esc(m.snippet)+'</pre><div class="row"><button data-op="summary">Товчлох</button><button data-op="reply">Хариу бичүүлэх</button><button data-op="archive">Архивлах</button></div><pre class="summary"></pre><label>Хариу → '+esc(m.to)+'<textarea></textarea></label><button class="primary" data-op="send">Хариу шалгах</button>'
+  box.onclick=e=>{const op=e.target.dataset.op;if(!op)return;run(async()=>{
+   const draft=box.querySelector('textarea')
+   if(op==='summary'||op==='reply'){
+    const result=await api('write',{kind:op,text:m.subject+'\n'+m.snippet})
+    if(op==='reply')draft.value=result.text;else box.querySelector('.summary').textContent=result.text
+    return
+   }
+   const payload={mid:m.id,to:m.to,account:d.account,action:op==='send'?'reply':'archive',body:op==='send'?draft.value:''}
+   const review=await api('mail/review',payload)
+   if(confirm([d.account,review.subject,review.action==='reply'?'Илгээх → '+review.to:'Архивлах',review.body,'Батлах уу?'].join('\n'))){
+    await api('mail/approve/'+review.key,payload);await loadMail()
+   }
+  })}
+  $('messages').append(box)
+ }
+}
+$('inbox').onclick=()=>run(loadMail)
+</script></html>
