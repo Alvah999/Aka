@@ -114,3 +114,54 @@ class TestFlow(unittest.TestCase):
         run_once(Offline())
         post(path+"retry")
         self.assertEqual(self.c.get("/api/"+path+"artifacts",headers=self.h).json(),[])
+
+    def test_autonomous(self):
+        from worker import run_once, Unavailable
+        calls=[]
+        class Model:
+            def structured(self, instructions, data, schema, tokens):
+                calls.append(data)
+                if "specialists" in data:
+                    return {"assignments":[{"agent":"Мишээл","task":"Prepare visual direction"}]}
+                if len(calls)==3:
+                    raise Unavailable("interruption")
+                return dict(draft="draft",message="handoff-"+str(len(calls)),memory="note-"+str(len(calls)))
+        def create():
+            return self.c.post("/api/missions",headers=self.h,json=dict(brief="short film",team="film",autonomous=True)).json()["id"]
+        mid=create()
+        def read(key=mid):
+            return self.c.get("/api/command?selected="+key,headers=self.h).json()
+        def post(action):
+            self.assertEqual(self.c.post("/api/missions/"+mid+"/"+action,headers=self.h).status_code,200)
+        post("approve")
+        run_once(Model())
+        before=read()
+        self.assertEqual(before["active"]["status"],"creative_approval")
+        self.assertEqual(len(before["notes"]),2)
+        post("creative")
+        run_once(Model())
+        self.assertEqual(read()["active"]["status"],"blocked")
+        post("retry")
+        post("approve")
+        run_once(Model())
+        after=read()
+        self.assertEqual(after["active"]["status"],"review")
+        self.assertEqual(after["plan"],before["plan"])
+        self.assertEqual(after["notes"][:2],before["notes"])
+        self.assertEqual([n["recipient"] for n in after["notes"]],["Сондор","Мишээл","Сүлд","CEO"])
+        self.assertEqual(calls[3]["inbox"],["handoff-2"])
+        self.assertIn(("Сондор","note-2"),calls[-1]["shared_memory"])
+        self.assertEqual(read(create())["notes"],[])
+        self.assertEqual(len([d for d in calls if "specialists" in d]),1)
+
+    def test_outside_team_rejected(self):
+        from worker import run_once
+        class Model:
+            def structured(self,*args):
+                return dict(assignments=[dict(agent="Арвижих",task="outside team")])
+        mid=self.c.post("/api/missions",headers=self.h,json=dict(brief="short film",team="film",autonomous=True)).json()["id"]
+        self.c.post("/api/missions/"+mid+"/approve",headers=self.h)
+        run_once(Model())
+        s=self.c.get("/api/command",headers=self.h).json()
+        self.assertEqual(s["active"]["status"],"blocked")
+        self.assertEqual(s["notes"]+s["outputs"]+s["plan"],[])
