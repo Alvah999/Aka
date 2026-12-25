@@ -1,0 +1,56 @@
+"""Local single-user launcher. No external actions or model downloads."""
+import argparse
+import os
+import secrets
+import threading
+import time
+import webbrowser
+from pathlib import Path
+import uvicorn
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--demo", action="store_true")
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    from local_ai import LocalOnly
+    if not args.demo:
+        models = LocalOnly().models()
+        if not models:
+            raise SystemExit("Install a local Ollama model first.")
+        for i, name in enumerate(models):
+            print(i+1, name)
+        choice = input("Model number: ").strip()
+        if not choice.isdigit() or not 1 <= int(choice) <= len(models):
+            raise SystemExit("Invalid model number")
+        os.environ["AKA_LOCAL_MODEL"] = models[int(choice)-1]
+    for key in ("AKA_DATABASE_URL", "AKA_REDIS_URL"):
+        os.environ.pop(key, None)
+    folder = Path.home()/".aka-command"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    token = secrets.token_urlsafe(24)
+    os.environ.update(AKA_OWNER_TOKEN=token, AKA_EXECUTION_MODE="test" if args.demo else "local",
+                      AKA_DB=str(folder/("demo.db" if args.demo else "local.db")))
+    import app, worker
+    class Demo:
+        def generate(self, model, instructions, context):
+            time.sleep(0.8)
+            return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + instructions.split("гарга. ",1)[-1]
+    provider = Demo() if args.demo else LocalOnly()
+    server = uvicorn.Server(uvicorn.Config(app.app,host="127.0.0.1",port=8000))
+    def work():
+        while not server.started:
+            time.sleep(.1)
+        with app.db() as c:
+            c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
+        print("Owner token for this session:", token, flush=True)
+        if not args.no_browser:
+            webbrowser.open("http://127.0.0.1:8000/")
+        while not server.should_exit:
+            if not worker.run_once(provider):
+                time.sleep(.5)
+    threading.Thread(target=work,daemon=True).start()
+    server.run()
+
+if __name__ == "__main__":
+    main()

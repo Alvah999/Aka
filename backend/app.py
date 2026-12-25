@@ -10,7 +10,8 @@ from pathlib import Path
 ROSTER=[
 ("Тэмүүлэн","Үйл ажиллагааны зохицуулагч"),("Сүлд","Хяналт, аудит"),("Тэнүүн","Стратегийн албаны дарга"),("Билгүүн","Зах зээлийн судлаач"),("Сондор","Бүтээлч захирал"),("Нандин","Брэнд дизайнер"),("Солонго","UI/UX дизайнер"),("Тэнгис","Хөгжүүлэгч"),("Уянга","Контент зохиолч"),("Хулан","Контентын албаны дарга"),("Эрмүүн","Маркетингийн албаны дарга"),("Золбоо","Үйл ажиллагааны менежер")]
 ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","Хэрэглэгчийн судлаач"),("Оюун","Нэршлийн мэргэжилтэн"),("Мишээл","Арт директор"),("Уран","График дизайнер"),("Эгшиг","Сав баглаа боодлын дизайнер"),("Анир","Хөдөлгөөнт дүрслэл"),("Тулга","Технологийн дарга"),("Огторгуй","3D дизайнер"),("Бат","QA инженер"),("Саруул","Дүрс бүтээгч"),("Дөлгөөн","Видео бүтээгч"),("Марал","Сошиал дизайнер"),("Энхжин","Сошиал менежер"),("Алтан","SEO мэргэжилтэн"),("Хүсэл","Кампанит ажлын стратегич"),("Мэргэн","Өгөгдлийн шинжээч"),("Түшиг","Борлуулалт"),("Анударь","Харилцагчийн менежер"),("Арвижих","Санхүү"),("Шударга","Гэрээний туслах")]
-from profiles import PROFILES
+from profiles import PROFILES, SPECIALISTS
+from teams import TEAMS, route, team_for
 def init():
     with db() as c:
         if os.getenv("AKA_DATABASE_URL"):
@@ -25,15 +26,19 @@ def init():
         CREATE TABLE IF NOT EXISTS missions(id TEXT PRIMARY KEY, brief TEXT NOT NULL, status TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, mission TEXT NOT NULL, agent TEXT NOT NULL, content TEXT NOT NULL);
             """)
+        c.execute("CREATE TABLE IF NOT EXISTS mission_teams(mission TEXT PRIMARY KEY, team TEXT NOT NULL)")
         for n,r in ROSTER:
             p=PROFILES.get(n,{})
             c.execute("INSERT OR IGNORE INTO employee_profiles VALUES(?,?,?,?,?)",(n,r,p.get("department",""),p.get("instructions",""),int(n in PROFILES)))
+            if n in SPECIALISTS:
+                c.execute("UPDATE employee_profiles SET department=?, instructions=?, enabled=1 WHERE name=? AND instructions='' AND enabled=0", (p["department"], p["instructions"], n))
 init()
 def auth(authorization: str=Header(default="")):
     token=os.getenv("AKA_OWNER_TOKEN","")
     if not token or not secrets.compare_digest(authorization,"Bearer "+token):
         raise HTTPException(401,"Нэвтрэх эрхгүй")
 class Brief(BaseModel):
+    team: str="brand"
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
 def agents():
@@ -45,9 +50,13 @@ def missions():
         return [dict(x) for x in c.execute("SELECT * FROM missions ORDER BY created DESC")]
 @app.post("/api/missions",dependencies=[Depends(auth)])
 def create(b:Brief):
+    team = route(b.brief, b.team)
+    if team not in TEAMS or len(b.brief.strip()) < 5:
+        raise HTTPException(422, "Баг эсвэл даалгавраа шалгана уу")
     id=str(uuid.uuid4())
     with db() as c:
         c.execute("INSERT INTO missions(id,brief,status) VALUES(?,?,?)",(id,b.brief,"approval"))
+        c.execute("INSERT INTO mission_teams VALUES(?,?)", (id, team))
     return {"id":id}
 @app.post("/api/missions/{id}/approve",dependencies=[Depends(auth)])
 def approve(id:str):
@@ -75,6 +84,7 @@ def control():
 @app.post("/api/control/stop",dependencies=[Depends(auth)])
 def stop():
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         c.execute("UPDATE controls SET stopped=1 WHERE id=1")
         c.execute("UPDATE missions SET status='paused' WHERE status IN ('queued','running','creative_approval')")
         c.execute("INSERT INTO audit(event) VALUES('stop')")
@@ -82,6 +92,7 @@ def stop():
 @app.post("/api/control/resume",dependencies=[Depends(auth)])
 def resume():
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         c.execute("UPDATE controls SET stopped=0 WHERE id=1")
         c.execute("UPDATE missions SET status='approval' WHERE status='paused'")
         c.execute("INSERT INTO audit(event) VALUES('resume')")
@@ -159,3 +170,25 @@ def brief_svg(id:str):
     rows="".join(f'<text x="48" y="{150+i*27}" fill="#f3f1ed" font-size="18">{escape(line)}</text>' for i,line in enumerate(lines))
     svg=f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="{max(300,200+len(lines)*27)}"><rect width="100%" height="100%" fill="#111114"/><text x="48" y="65" fill="#c5aa78" font-size="26">AKA OS — Стратегийн ноорог</text>{rows}</svg>'
     return Response(svg,media_type="image/svg+xml",headers={"Content-Disposition":"attachment; filename=brand-brief.svg","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"})
+
+
+@app.get("/", include_in_schema=False)
+def command_center():
+    from fastapi.responses import FileResponse
+    return FileResponse(Path(__file__).with_name("command.html"), headers={"Cache-Control":"no-store"})
+
+@app.get("/api/command", dependencies=[Depends(auth)])
+def command(selected: str = ""):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        stopped = bool(c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0])
+        rows = [dict(r) for r in c.execute("SELECT * FROM missions ORDER BY created DESC, id")]
+        active = next((r for r in rows if r["id"] == selected), rows[0] if rows else None)
+        outputs = []
+        team = None
+        if active:
+            team = team_for(c, active["id"])
+            outputs = [dict(r) for r in c.execute("SELECT * FROM artifacts WHERE mission=? ORDER BY id", (active["id"],))]
+        return dict(stopped=stopped, missions=rows, active=active, team=team,
+                    teams=TEAMS, roles=dict(ROSTER), outputs=outputs,
+                    mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
