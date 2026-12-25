@@ -1,0 +1,107 @@
+import io,os,time,tempfile,unittest
+from unittest.mock import patch
+from fastapi.testclient import TestClient
+import app,personal,finance,services
+from creative import timeline
+
+class Personal(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        env=patch.dict(os.environ,AKA_DB=tmp.name+"/test.db",AKA_MEDIA_DIR=tmp.name,
+                       AKA_EXECUTION_MODE="test",AKA_OWNER_TOKEN="unit")
+        env.start()
+        self.addCleanup(env.stop)
+        app.init()
+        personal.init()
+        self.c=TestClient(app.app,headers={"Authorization":"Bearer unit"})
+        self.base="/api/personal/"
+        self.now=int(time.time())
+    def post(self,path,**data):
+        return self.c.post(self.base+path,json=data)
+    def jobs(self):
+        return self.c.get(self.base+"overview").json()["jobs"]
+    def setup_job(self):
+        key=self.c.post(self.base+"video",content=b"0000ftyp"+"demo".encode()).json()["digest"]
+        return self.post("posts",digest=key,account="manual",platform="instagram",title="test",
+                         caption="demo",due=self.now+600).json()["id"]
+    def test_api_auth(self):
+        self.assertEqual(TestClient(app.app).get(self.base+"overview").status_code,401)
+        self.assertEqual(self.c.get(self.base+"inbox").status_code,409)
+    def test_weekly(self):
+        a,b=self.setup_job(),self.setup_job()
+        week=self.jobs()[0]["week"]
+        self.assertEqual(self.post("approve",ids=[a,"unknown"],week=week).status_code,409)
+        self.assertTrue(all(j["state"]=="draft" for j in self.jobs()))
+        self.post("approve",ids=[a,b],week=week)
+        self.post("cancel/"+b)
+        personal.tick(self.now)
+        self.assertIn("scheduled",[j["state"] for j in self.jobs()])
+        personal.tick(self.now+610)
+        self.assertEqual(set(j["state"] for j in self.jobs()),{"manual","cancelled"})
+    def test_late(self):
+        a=self.setup_job()
+        self.post("approve",ids=[a],week=self.jobs()[0]["week"])
+        personal.tick(self.now+2000)
+        self.assertEqual(self.jobs()[0]["state"],"missed")
+    def test_unknown_delivery_never_retries(self):
+        a=self.setup_job()
+        with app.db() as c:c.execute("UPDATE social_jobs SET account='test',platform='youtube'")
+        self.post("approve",ids=[a],week=self.jobs()[0]["week"])
+        with patch.object(services,"deliver",side_effect=TimeoutError) as send:
+            personal.tick(self.now+650)
+            personal.tick(self.now+660)
+            self.assertEqual(send.call_count,1)
+        self.assertEqual(self.jobs()[0]["state"],"verify_before_retry")
+    def test_mail(self):
+        data=dict(mid="a1",to="b@test.example",action="reply",body="Hello",account="owner")
+        with patch.object(services,"identity",return_value=("owner","owner")),patch.object(services,"message",return_value=dict(to=data["to"],subject="test")),patch.object(services,"mail_action") as send:
+            key=self.post("mail/review",**data).json()["key"]
+            url="mail/approve/"+key
+            self.assertEqual(self.post(url,**dict(data,body="edited")).status_code,409)
+            send.assert_not_called()
+            self.assertEqual(self.post(url,**data).status_code,200)
+            self.assertEqual(self.post(url,**data).status_code,409)
+            send.assert_called_once()
+    def test_bank(self):
+        data='2026-12-01,TDB,"1,200.50"\n2026-12-02,UBCab,-300\n'.encode()
+        s=finance.summary(finance.rows(data),1,0,0,3,2)
+        self.assertEqual(s["net"],"900.50")
+        self.assertEqual(s["categories"]["Тээвэр"],"300")
+        import openpyxl
+        wb=openpyxl.Workbook()
+        wb.active.append(["2026-01-02","test",500,None])
+        wb.active.append(["2026-01-03","test",None,200])
+        buf=io.BytesIO()
+        wb.save(buf)
+        self.assertEqual(finance.summary(finance.rows(buf.getvalue()),1,3,4,0,2)["net"],"300")
+    def test_lyrics(self):
+        self.assertEqual(timeline("lyrics","[00:01.50] hello")[1][0],1.5)
+        self.assertRaises(ValueError,timeline,"lyrics","untimed")
+
+    def test_synced_bank(self):
+        from pathlib import Path
+        root=Path(os.environ["AKA_MEDIA_DIR"])
+        (root/"statement.csv").write_text("date,memo,amount\n2026-12-25,coffee,-4000\n")
+        with patch.dict(os.environ,AKA_EXECUTION_MODE="local",AKA_TDB_STATEMENTS=str(root)):
+            r=self.c.get(self.base+"bank/tdb?date=1&description=2&amount=3")
+            self.assertEqual(r.json()["net"],"-4000")
+            self.assertNotIn("coffee",r.text)
+
+    def test_youtube(self):
+        post=dict(platform="youtube",account="channel-id",title="test",caption="demo",visibility="private",kids=0)
+        from unittest.mock import Mock
+        with patch.object(services,"enabled",return_value=True),patch.object(services,"identity",return_value=("channel-id","Demo")),patch.object(services,"api") as api:
+            api.side_effect=[Mock(headers={"location":"https://www.googleapis.com/upload/example"}),Mock(json=lambda:{"status":{"privacyStatus":"private"},"id":"video"})]
+            self.assertEqual(services.deliver(post,b"media"),("uploaded_private","video"))
+            self.assertEqual(api.call_args_list[0].kwargs["json"]["status"]["privacyStatus"],"private")
+
+    def test_tiktok(self):
+        post=dict(platform="tiktok",account="user")
+        with patch.object(services,"enabled",return_value=True),patch.object(services,"identity",return_value=("user","Demo")),patch.object(services,"api") as api,patch.object(services.httpx,"put") as put:
+            api.return_value.json.return_value={"data":{"upload_url":"https://open-upload.tiktokapis.com/test","publish_id":"p"}}
+            self.assertEqual(services.deliver(post,b"media"),("draft_uploaded","p"))
+            self.assertEqual(put.call_args.kwargs["headers"]["Content-Range"],"bytes 0-4/5")
+            api.return_value.json.return_value={"data":{"upload_url":"https://wrong.example/test","publish_id":"p"}}
+            self.assertRaises(ValueError,services.deliver,post,b"media")
+            put.assert_called_once()
