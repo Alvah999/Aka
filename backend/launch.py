@@ -33,6 +33,11 @@ def main():
                       AKA_DB=str(folder/("demo.db" if args.demo else "local.db")))
     import app, worker
     class Demo:
+        def structured(self, instructions, data, schema, tokens):
+            time.sleep(.8)
+            if "specialists" in data:
+                return {"assignments":[{"agent":next(iter(data["specialists"])), "task":"Демо даалгавар"}]}
+            return dict(draft="Демо ноорог",message="Демо мессеж",memory="Демо тэмдэглэл")
         def generate(self, model, instructions, context):
             time.sleep(0.8)
             return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + instructions.split("гарга. ",1)[-1]

@@ -13,6 +13,10 @@ os.environ.update(AKA_OWNER_TOKEN="example", AKA_DB=tmp.name+"/ui.db", AKA_EXECU
 import app, worker
 
 class Fake:
+    def structured(self, instructions, data, schema, tokens):
+        if "specialists" in data:
+            return {"assignments":[{"agent":"Мишээл","task":"Storyboard"}]}
+        return dict(draft="Draft",message="handoff",memory="<script>bad()</script>")
     def generate(self,*args):
         time.sleep(.1)
         return "Туршилтын ноорог <script>alert(1)</script>"
@@ -42,6 +46,8 @@ with sync_playwright() as p:
   page.click("#people")
   assert page.locator('#directory .panel').count()==33
   page.click("#create")
+  if w==390:
+   page.select_option("#autonomy","aka")
   page.fill("#brief","Net Property төслийн 30 секундийн видео зохиол гарга.")
   page.click("#newMission button.primary")
   page.click('[data-action=approve]')
@@ -51,6 +57,10 @@ with sync_playwright() as p:
   page.click("details:last-of-type summary")
   page.click('[data-action=creative]')
   page.wait_for_selector('[data-action=finalize]')
+  if w==390:
+   assert page.locator(".note").count()==4
+   assert page.locator(".note script").count()==0
+   assert page.locator(".assignment").count()==3
   with page.expect_download() as download:page.click('[data-file=report]')
   assert download.value.suggested_filename=='report.json'
   page.click('[data-action=finalize]')

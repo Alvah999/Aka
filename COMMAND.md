@@ -15,3 +15,11 @@ Run python -m unittest test_app inside backend. Browser tests use Playwright Chr
 ## Windows trial
 
 Extract the archive. Install Python 3.12 with the Windows py launcher. Open Start.cmd and allow pip to install FastAPI and Uvicorn in a local virtual environment. Choose D for a simulated walkthrough, or L for real drafts using an already running Ollama installation with a local model. Paste the temporary owner token printed in the console into the login screen. Keep the console open. Press Ctrl+C to stop. The launcher uses port 8000 and keeps separate demo and real SQLite files in ~/.aka-command. Run only one launcher at a time. The launcher does not use the Compose database.
+
+## Phase 2 — delegated missions
+
+On a new mission, choose **Тэмүүлэн ажлыг хуваарилна** and review the eligible team. Team selection is still manual or keyword-based. After approval, Aka uses the configured local Ollama model to choose one to three specialists and assign each a task. Creative teams always pass through Сондор and the existing human checkpoint. Сүлд reviews last, followed by owner finalization. Fixed workflows are still the default.
+
+The dashboard shows assignments, addressed messages and shared notes. These persist alongside each completed draft. Agents receive their own inbox, earlier notes and draft excerpts for the same mission. Messages are sequential. A note is model-generated context, not a verified fact. There is no cross-mission recall, external communication or tool access. The local model must support structured JSON responses. Invalid assignments or a missing model block work. Retry after fixing the cause. The in-app demo uses scripted replies.
+
+For local model tags ending in :0.5b, the coordinator selects at most two specialists. Compact drafts and notes help the smaller model complete structured responses within its generation limit.
