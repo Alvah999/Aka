@@ -51,7 +51,7 @@ def main():
             return dict(draft="Демо ноорог",message="Демо мессеж",memory="Демо тэмдэглэл")
         def generate(self, model, instructions, context):
             time.sleep(0.8)
-            return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + instructions.split("гарга. ",1)[-1]
+            return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + context.rsplit("Таны үүрэг. ",1)[-1].split("\n")[0]
     provider = Demo() if args.demo else LocalOnly()
     server = uvicorn.Server(uvicorn.Config(app.app,host="127.0.0.1",port=8000))
     def work():

@@ -10,6 +10,15 @@ TEAMS = {
     "identity": ("Нэр ба савлагаа", "Тэмүүлэн Төгөлдөр Оюун Сондор Нандин Уран Эгшиг Сүлд".split()),
     "business": ("Бизнес санал", "Тэмүүлэн Золбоо Анударь Түшиг Арвижих Шударга Сүлд".split()),
 }
+# Quick mode keeps the coordinator, the creative checkpoint and the final audit.
+QUICK = {
+    "brand": "Тэмүүлэн Тэнүүн Сондор Уянга Сүлд".split(),
+    "product": "Тэмүүлэн Тулга Сондор Солонго Сүлд".split(),
+    "campaign": "Тэмүүлэн Хүсэл Сондор Уянга Сүлд".split(),
+    "film": "Тэмүүлэн Сондор Саруул Дөлгөөн Сүлд".split(),
+    "identity": "Тэмүүлэн Оюун Сондор Нандин Сүлд".split(),
+    "business": "Тэмүүлэн Золбоо Түшиг Сүлд".split(),
+}
 RULES = {
     "film": r"видео|бичлэг|\bкино(?!а\b)|\b(video|film|reels?|animation)\b",
     "identity": r"савлагаа|сав баглаа|нэршил|\b(packaging|naming)\b",
@@ -27,7 +36,10 @@ def team_for(c, mid):
     row = c.execute("SELECT team FROM mission_teams WHERE mission=?", (mid,)).fetchone()
     return row[0] if row else "brand"
 
-def handoff(brief, prior):
-    # Reserve room for the original request and each specialist's contribution.
-    size = 17000 // max(1, len(prior))
-    return brief + "\n\n" + "\n".join(a["agent"] + ": " + a["content"][:size] for a in prior)
+def is_quick(c, mid):
+    row = c.execute("SELECT quick FROM mission_options WHERE mission=?", (mid,)).fetchone()
+    return bool(row and row[0])
+
+def pool_for(c, mid):
+    team = team_for(c, mid)
+    return QUICK[team] if is_quick(c, mid) else TEAMS[team][1]

@@ -19,7 +19,8 @@ ROSTER=[
 ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","Хэрэглэгчийн судлаач"),("Оюун","Нэршлийн мэргэжилтэн"),("Мишээл","Арт директор"),("Уран","График дизайнер"),("Эгшиг","Сав баглаа боодлын дизайнер"),("Анир","Хөдөлгөөнт дүрслэл"),("Тулга","Технологийн дарга"),("Огторгуй","3D дизайнер"),("Бат","QA инженер"),("Саруул","Дүрс бүтээгч"),("Дөлгөөн","Видео бүтээгч"),("Марал","Сошиал дизайнер"),("Энхжин","Сошиал менежер"),("Алтан","SEO мэргэжилтэн"),("Хүсэл","Кампанит ажлын стратегич"),("Мэргэн","Өгөгдлийн шинжээч"),("Түшиг","Борлуулалт"),("Анударь","Харилцагчийн менежер"),("Арвижих","Санхүү"),("Шударга","Гэрээний туслах")]
 from profiles import PROFILES, SPECIALISTS
 import delegation
-from teams import TEAMS, route, team_for
+from prompts import RECHECK
+from teams import TEAMS, QUICK, route, team_for, is_quick
 def init():
     with db() as c:
         if os.getenv("AKA_DATABASE_URL"):
@@ -49,6 +50,7 @@ def auth(authorization: str=Header(default="")):
         raise HTTPException(401,"Нэвтрэх эрхгүй")
 class Brief(BaseModel):
     autonomous: bool=False
+    quick: bool=False
     team: str="brand"
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
@@ -68,6 +70,7 @@ def create(b:Brief):
     with db() as c:
         c.execute("INSERT INTO missions(id,brief,status) VALUES(?,?,?)",(id,b.brief,"approval"))
         c.execute("INSERT INTO mission_teams VALUES(?,?)", (id, team))
+        c.execute("INSERT INTO mission_options VALUES(?,?)", (id, int(b.quick)))
         if b.autonomous:
             c.execute("INSERT INTO delegations(mission) VALUES(?)", (id,))
     return {"id":id}
@@ -109,6 +112,28 @@ def resume():
         c.execute("UPDATE controls SET stopped=0 WHERE id=1")
         c.execute("UPDATE missions SET status='approval' WHERE status='paused'")
         c.execute("INSERT INTO audit(event) VALUES('resume')")
+    return {"ok":True}
+class Change(BaseModel):
+    agent: str
+    comment: str=Field(min_length=3,max_length=1000)
+@app.post("/api/missions/{id}/changes",dependencies=[Depends(auth)])
+def changes(id:str,b:Change):
+    """The owner sends one draft back. Earlier versions stay stored."""
+    if len(b.comment.strip())<3:raise HTTPException(422,"Засах зүйлээ бичнэ үү")
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0]:raise HTTPException(409,"Систем зогссон")
+        if os.getenv("AKA_EXECUTION_MODE","disabled") not in ("test","local"):raise HTTPException(409,"AI гүйцэтгэл хаалттай.")
+        row=c.execute("SELECT status FROM missions WHERE id=?",(id,)).fetchone()
+        if not row or row[0] not in ("review","creative_approval"):raise HTTPException(409,"Төлөв тохирохгүй")
+        if not c.execute("SELECT 1 FROM artifacts WHERE mission=? AND agent=?",(id,b.agent)).fetchone():raise HTTPException(422,"Ноорог олдсонгүй")
+        if b.agent=="Тэмүүлэн" and delegation.read_plan(c,id) is not None:raise HTTPException(422,"Хуваарилалтыг засах боломжгүй. Шинэ даалгавар үүсгэнэ үү.")
+        delegation.request_revision(c,id,b.agent,b.comment.strip(),"owner")
+        if row[0]=="review" and b.agent!="Сүлд":delegation.request_revision(c,id,"Сүлд",RECHECK,"owner")
+        c.execute("UPDATE missions SET status='queued' WHERE id=?",(id,))
+        c.execute("INSERT INTO audit(event,mission) VALUES('changes_requested',?)",(id,))
+    from queue_signal import notify
+    notify()
     return {"ok":True}
 @app.post("/api/missions/{id}/finalize",dependencies=[Depends(auth)])
 def finalize(id:str):
