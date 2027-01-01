@@ -22,6 +22,7 @@ def init():
             digest TEXT, state TEXT, receipt TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS mail_reviews(
             id TEXT PRIMARY KEY, expires BIGINT, state TEXT)""")
+        c.execute("CREATE INDEX IF NOT EXISTS social_jobs_due_idx ON social_jobs(state,due)")
 
 def directory():
     root=Path(os.environ.get("AKA_MEDIA_DIR",Path.home()/".aka-command"/"media"))

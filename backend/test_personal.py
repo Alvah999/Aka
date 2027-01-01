@@ -1,7 +1,7 @@
 import io,os,time,tempfile,unittest
 from unittest.mock import patch
 from fastapi.testclient import TestClient
-import app,personal,finance,services
+import app,personal,finance,services,testing_db
 from creative import timeline
 
 class Personal(unittest.TestCase):
@@ -12,8 +12,7 @@ class Personal(unittest.TestCase):
                        AKA_EXECUTION_MODE="test",AKA_OWNER_TOKEN="unit")
         env.start()
         self.addCleanup(env.stop)
-        app.init()
-        personal.init()
+        testing_db.reset()
         self.c=TestClient(app.app,headers={"Authorization":"Bearer unit"})
         self.base="/api/personal/"
         self.now=int(time.time())

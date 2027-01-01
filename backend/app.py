@@ -1,7 +1,7 @@
-import os, sqlite3, secrets, uuid, hashlib
+import os, json, secrets, uuid, hashlib
 from fastapi.responses import Response
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Header, HTTPException, Depends
+from fastapi import FastAPI, Header, HTTPException, Depends, Query
 from pydantic import BaseModel, Field
 
 @asynccontextmanager
@@ -20,7 +20,7 @@ ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","�
 from profiles import PROFILES, SPECIALISTS
 import delegation
 from prompts import RECHECK
-from teams import TEAMS, QUICK, route, team_for, is_quick
+from teams import TEAMS, QUICK, route, team_for, pool_for, is_quick
 def init():
     with db() as c:
         if os.getenv("AKA_DATABASE_URL"):
@@ -37,6 +37,9 @@ def init():
             """)
         c.execute("CREATE TABLE IF NOT EXISTS mission_teams(mission TEXT PRIMARY KEY, team TEXT NOT NULL)")
         delegation.init_tables(c)
+        for index in ("missions_created_idx ON missions(created,id)","missions_status_idx ON missions(status,created)",
+                      "artifacts_mission_idx ON artifacts(mission,id)","audit_mission_idx ON audit(mission,id)"):
+            c.execute("CREATE INDEX IF NOT EXISTS "+index)
         for n,r in ROSTER:
             p=PROFILES.get(n,{})
             c.execute("INSERT OR IGNORE INTO employee_profiles VALUES(?,?,?,?,?)",(n,r,p.get("department",""),p.get("instructions",""),int(n in PROFILES)))
@@ -216,22 +219,35 @@ def command_center():
     return FileResponse(Path(__file__).with_name("command.html"), headers={"Cache-Control":"no-store"})
 
 @app.get("/api/command", dependencies=[Depends(auth)])
-def command(selected: str = ""):
+def command(selected: str = "", version: str = "", limit: int = Query(default=50, ge=1, le=1000)):
+    """Dashboard state. Returns only the version when the caller already has this state."""
     with db() as c:
-        c.execute("BEGIN IMMEDIATE")
+        c.execute("BEGIN")
         stopped = bool(c.execute("SELECT stopped FROM controls WHERE id=1").fetchone()[0])
-        rows = [dict(r) for r in c.execute("SELECT * FROM missions ORDER BY created DESC, id")]
-        active = next((r for r in rows if r["id"] == selected), rows[0] if rows else None)
-        outputs = []
-        team = None
+        total = c.execute("SELECT count(*) FROM missions").fetchone()[0]
+        rows = [dict(r) for r in c.execute("SELECT id,substr(brief,1,160) AS brief,status,created FROM missions ORDER BY created DESC, id LIMIT ?", (limit,))]
+        active = c.execute("SELECT * FROM missions WHERE id=?", (selected or (rows[0]["id"] if rows else ""),)).fetchone()
+        if not active and rows:
+            active = c.execute("SELECT * FROM missions WHERE id=?", (rows[0]["id"],)).fetchone()
+        state = dict(stopped=stopped, missions=rows, total=total, active=None, team=None, plan=None, notes=[], outputs=[],
+                     versions=[], pool=[], quick=False, progress=None, teams=TEAMS, quick_teams=QUICK, roles=dict(ROSTER),
+                     mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
         if active:
-            team = team_for(c, active["id"])
-            outputs = [dict(r) for r in c.execute("SELECT * FROM artifacts WHERE mission=? ORDER BY id", (active["id"],))]
-        return dict(stopped=stopped, missions=rows, active=active, team=team,
-                    plan=delegation.read_plan(c,active["id"]) if active else None,
-                    notes=delegation.notes(c,active["id"]) if active else [],
-                    teams=TEAMS, roles=dict(ROSTER), outputs=outputs,
-                    mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
+            mid = active["id"]
+            drafts = [dict(r) for r in c.execute("SELECT a.id,a.mission,a.agent,COALESCE(m.complete,1) AS complete,m.seconds AS seconds FROM artifacts a LEFT JOIN artifact_meta m ON m.artifact=a.id WHERE a.mission=? ORDER BY a.id", (mid,))]
+            newest = {}
+            for d in drafts:
+                newest[d["agent"]] = d
+            ids = {d["id"] for d in newest.values()}
+            for d in newest.values():
+                d["content"] = c.execute("SELECT content FROM artifacts WHERE id=?", (d["id"],)).fetchone()[0]
+            progress = c.execute("SELECT agent,started FROM mission_progress WHERE mission=?", (mid,)).fetchone() if active["status"]=="running" else None
+            state.update(active=dict(active), team=team_for(c, mid), pool=pool_for(c, mid), quick=is_quick(c, mid),
+                         plan=delegation.read_plan(c, mid), notes=delegation.notes(c, mid), outputs=list(newest.values()),
+                         versions=[dict(id=d["id"], agent=d["agent"]) for d in drafts if d["id"] not in ids],
+                         progress=dict(progress) if progress else None)
+    current = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return dict(version=current, unchanged=True) if current == version else dict(state, version=current)
 
 import personal
 personal.init()

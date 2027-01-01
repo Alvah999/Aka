@@ -1,4 +1,6 @@
 # Infrastructure milestone
+Historical record. See docs/STATUS.md for the current state.
+
 Checked 2026-12-25 on main 1b09c30.
 
 - Command center, delegated missions, and the personal console are on main. Live integration PASS: https://github.com/Alvah999/Aka/actions/runs/51756505020

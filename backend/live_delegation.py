@@ -41,9 +41,10 @@ def main():
     assert len({a["task"] for a in s["plan"]})==len(s["plan"])
     names=["Тэмүүлэн"]+[a["agent"] for a in s["plan"]]
     assert names[-1]=="Сүлд" and len(names)>=4
-    assert [o["agent"] for o in s["outputs"]]==names
-    assert [n["sender"] for n in s["notes"]]==names
-    assert [n["recipient"] for n in s["notes"]]==names[1:]+["CEO"]
+    assert [o["agent"] for o in s["outputs"]]==names # Newest draft per agent.
+    # The audit may add one correction round after the planned handoffs.
+    assert [n["sender"] for n in s["notes"]][:len(names)]==names
+    assert [n["recipient"] for n in s["notes"]][:len(names)]==names[1:]+["CEO"]
     assert all(n["memory"] and n["message"] for n in s["notes"])
     assert client.post(f"/api/missions/{mid}/finalize").is_success
     print("PASS actual Ollama agents:", " -> ".join(names), "notes:",len(names))

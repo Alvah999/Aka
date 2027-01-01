@@ -39,7 +39,8 @@ with sync_playwright() as p:
  for w in (1340,390):
   page=b.new_page(viewport={"width":w,"height":920})
   page.set_default_timeout(10000)
-  page.on('pageerror',lambda e:print(e))
+  errors=[]
+  page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto("http://127.0.0.1:8812")
   page.fill("#key","example")
   page.click("#login button")
@@ -48,6 +49,8 @@ with sync_playwright() as p:
   page.click("#create")
   if w==390:
    page.select_option("#autonomy","aka")
+  else:
+   page.select_option("#speed","quick")
   page.fill("#brief","Net Property төслийн 30 секундийн видео зохиол гарга.")
   page.click("#newMission button.primary")
   page.click('[data-action=approve]')
@@ -61,6 +64,16 @@ with sync_playwright() as p:
    assert page.locator(".note").count()==4
    assert page.locator(".note script").count()==0
    assert page.locator(".assignment").count()==3
+  else:
+   assert page.locator(".agent").count()==5
+   page.click('details:has-text("Дөлгөөн") summary')
+   page.click('[data-revise="Дөлгөөн"]')
+   page.fill("#comment","Илүү товч болго")
+   page.screenshot(path='AKA-revise.png')
+   page.click("#revision button.primary")
+   page.wait_for_selector('button:has-text("Хувилбар 1")',state="attached")
+   page.wait_for_selector('[data-action=finalize]')
+   page.screenshot(path='AKA-changed.png',full_page=True)
   with page.expect_download() as download:page.click('[data-file=report]')
   assert download.value.suggested_filename=='report.json'
   page.click('[data-action=finalize]')
@@ -83,4 +96,5 @@ with sync_playwright() as p:
   page.click("#parse")
   page.wait_for_selector(".metric")
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  assert not errors,errors
   print(w,"passed")

@@ -13,41 +13,44 @@
 <form class="panel stack" id="login"><div class="eyebrow">AKA OS</div><h1>Удирдлагын төв</h1><label>Эзэмшигчийн түлхүүр<input id="key" type="password" required autocomplete="off" placeholder="AKA_OWNER_TOKEN"></label><button class="primary">Нэвтрэх</button><small>Түлхүүр зөвхөн энэ цонхны санах ойд хадгалагдана.</small></form>
 <section id="workspace" hidden>
 <div class="row"><div><div class="eyebrow" id="mode"></div><h1 id="title">Удирдлагын төв</h1></div><div class="spacer"></div><button class="primary" id="create">＋ Шинэ даалгавар</button></div>
-<div class="grid" id="board"><aside class="panel"><div class="row"><h2>Даалгаврууд</h2><span class="tag" id="count"></span></div><div class="list" id="list"></div></aside>
+<div class="grid" id="board"><aside class="panel"><div class="row"><h2>Даалгаврууд</h2><span class="tag" id="count"></span></div><div class="list" id="list"></div><button id="older" hidden>Өмнөх даалгаврууд</button></aside>
 <div id="detail" class="stack"></div></div><div id="directory" class="directory" hidden></div>
 </section>
 <dialog id="composer"><form class="stack" id="newMission"><div class="row"><h2>Тэмүүлэнд даалгавар өгөх</h2><div class="spacer"></div><button type="button" id="close">Хаах</button></div>
 <label>Ямар үр дүн хэрэгтэй вэ?<textarea required minlength="5" maxlength="4000" id="brief" placeholder="Жишээ нь, орон сууцны шинэ төслийн 30 секундийн видео зохиол гарга."></textarea></label>
 <label id="autoLabel">Ажлын горим<select id="autonomy"><option value="fixed">Бүх гишүүн дарааллаар ажиллана</option><option value="aka">Тэмүүлэн ажлыг хуваарилна</option></select><small>Тэмүүлэн баталсан багаас 1–3 мэргэжилтэн сонгоно. Хуваалцсан тэмдэглэл зөвхөн энэ даалгаварт хадгалагдана.</small></label>
+<label>Хурд<select id="speed"><option value="full">Бүрэн · бүх мэргэжилтэн, нэг удаагийн засвартай</option><option value="quick">Түргэн · 4–5 алхам</option></select></label>
 <label>Баг сонгох<select id="team"></select></label><small>Автоматаар сонговол түлхүүр үгээр баг санал болгоно. Та бүрэлдэхүүнийг шалгаад ажлыг эхлүүлнэ.</small><div role="alert" id="formError"></div><button class="primary">Багийг харах</button></form></dialog>
+<dialog id="reviser"><form class="stack" id="revision"><div class="row"><h2 id="reviseTitle"></h2><div class="spacer"></div><button type="button" id="reviseClose">Хаах</button></div>
+<label>Юуг яаж засах вэ?<textarea required minlength="3" maxlength="1000" id="comment" placeholder="Жишээ нь, илүү товч, залуу хэрэглэгчдэд чиглүүл."></textarea></label>
+<small>Өмнөх хувилбар хадгалагдана. Эцсийн шатанд Сүлд дахин шалгана.</small><div role="alert" id="reviseError"></div><button class="primary">Засуулах</button></form></dialog>
 </main>
 <script>
 const $=id=>document.getElementById(id)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const statusNames={approval:'Зөвшөөрөл хүлээж байна',queued:'Дараалалд',running:'Ажиллаж байна',creative_approval:'Чиглэл батлах',review:'Эцсийн хяналт',completed:'Дууссан',paused:'Түр зогссон',blocked:'AI хүлээж байна',failed:'Алдаа гарсан'}
 const actions={approval:['approve','Ажил эхлүүлэх','Багийн бүрэлдэхүүнийг шалгана уу.'],creative_approval:['creative','Чиглэл батлах','Сондорын нооргийг нээж шалгана уу.'],review:['finalize','Дуусгах','Сүлдийн дүгнэлтийг шалгана уу.'],failed:['retry','Дахин бэлтгэх','Ажил зогслоо. Өмнөх нооргууд хадгалагдсан.'],blocked:['retry','Дахин бэлтгэх','Ollama загвар, ажиллагч болон оролдлогын хязгаарыг шалгана уу.']}
-let token='',selected='',state,revision=0,busy=false,last='',offline=false
+let token='',selected='',state,revision=0,busy=false,limit=50,offline=false,revising=''
 async function request(path,body,file){
  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:AbortSignal.timeout(12000)})
  if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(typeof d.detail==='string'?d.detail:'Алдаа '+r.status)}
  return file?r.blob():r.json()
 }
-function showError(e){($('composer').open?$('formError'):$('error')).textContent=e.message}
+function showError(e){($('composer').open?$('formError'):$('reviser').open?$('reviseError'):$('error')).textContent=e.message}
 async function refresh(){
  const id=++revision
  try{
-  const s=await request('command?selected='+encodeURIComponent(selected))
+  const s=await request('command?limit='+limit+'&version='+(state?.version||'')+'&selected='+encodeURIComponent(selected))
   if(id!==revision)return
   if(offline){$('error').textContent='';offline=false}
-  const hash=JSON.stringify(s)
-  if(last===hash)return
-  last=hash;state=s;selected=s.active?.id||''
+  if(s.unchanged)return
+  state=s;selected=s.active?.id||''
   render(s)
  }catch(e){if(id===revision){offline=true;showError(e)}}
 }
 async function act(fn){
  if(busy)return
- busy=true;revision++;$('error').textContent=$('formError').textContent=''
+ busy=true;revision++;$('error').textContent=$('formError').textContent=$('reviseError').textContent=''
  document.querySelectorAll('button:not(#logout)').forEach(b=>b.disabled=true)
  try{await fn();await refresh()}catch(e){showError(e)}
  finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
@@ -62,29 +65,34 @@ function render(s){
   for(const [k,[label,names]] of Object.entries(s.teams))$('team').add(new Option(label+' ('+names.length+')',k))
   $('directory').innerHTML=Object.entries(s.roles).map(([name,role])=>'<div class="row panel">'+person(name,role)+'</div>').join('')
  }
- $('count').textContent=s.missions.length
+ $('count').textContent=s.total
+ $('older').hidden=s.missions.length>=s.total
  const x=$('list').scrollLeft,y=$('list').scrollTop
  $('list').innerHTML=s.missions.map(m=>'<button class="mission '+(selected===m.id?'selected':'')+'" data-id="'+esc(m.id)+'"><b>'+esc(m.brief)+'</b><small>'+statusNames[m.status]+'</small></button>').join('')
  $('list').scrollTo(x,y)
  const d=$('detail'),m=s.active
  if(!m){d.innerHTML='<div class="panel center stack"><h2>Тэмүүлэнтэй ажлаа эхлүүлээрэй</h2><p>Зорилгоо бичээд, санал болгосон багийг шалгаж батлаарай.</p><div><button data-new class="primary">Даалгавар өгөх</button></div></div>';return}
  const opened=new Set([...d.querySelectorAll('details[open]')].map(a=>a.id))
- const [label,pool]=s.teams[s.team],delegated=Array.isArray(s.plan),planned=delegated&&s.plan.length>0
+ const label=s.teams[s.team][0]+(s.quick?' · Түргэн':''),pool=s.pool,delegated=Array.isArray(s.plan),planned=delegated&&s.plan.length>0
  const names=planned?['Тэмүүлэн',...s.plan.map(t=>t.agent)]:pool,n=s.outputs.length,a=actions[m.status]
  const activity=delegated?'<section class="panel"><h2>Тэмүүлэнгийн хуваарилалт</h2>'+(planned?s.plan.map(t=>'<p class="assignment"><b>'+esc(t.agent)+'</b> — '+esc(t.task)+'</p>').join(''):'<p class="muted">Ажил эхэлсний дараа энэ багаас мэргэжилтэн сонгоно.</p>')+'</section>':''
  const journal=s.notes?.length?'<section class="panel"><h2>Мессеж ба хамтын тэмдэглэл</h2>'+s.notes.map(note=>'<article class="note"><b>'+esc(note.sender)+' → '+esc(note.recipient)+'</b><p>'+esc(note.message)+'</p><small>Хамтын тэмдэглэл</small><p>'+esc(note.memory)+'</p></article>').join('')+'</section>':''
+ const canRevise=!s.stopped&&['review','creative_approval'].includes(m.status)
  const hint=s.stopped?'Бүх ажил түр зогссон. Сэргээсний дараа дахин батална уу.':a?.[2]||({queued:'Ажиллагч даалгаврыг авахыг хүлээж байна.',running:'Ноорог бэлэн болох бүрд дараагийн агент үргэлжлүүлнэ.',completed:'Баталгаажсан нооргуудыг доороос татаж авна уу.'})[m.status]
- d.innerHTML='<section class="hero"><small>'+esc(label)+' / '+statusNames[m.status]+'</small><h2>'+esc(m.brief)+'</h2><div class="row"><small>Бэлэн ноорог</small><b>'+n+' / '+(delegated&&!planned?'…':names.length)+'</b></div><div class="track"><div style="width:'+100*n/names.length+'%"></div></div></section>'+
+ d.innerHTML='<section class="hero"><small>'+esc(label)+' / '+statusNames[m.status]+'</small><h2>'+esc(m.brief)+'</h2><div class="row"><small>Бэлэн ноорог</small><b>'+n+' / '+(delegated&&!planned?'…':names.length)+'</b><small id="progress"></small></div><div class="track"><div style="width:'+100*n/names.length+'%"></div></div></section>'+
  '<div class="row action"><span>'+hint+'</span><div class="spacer"></div>'+(a&&!s.stopped?'<button class="primary" data-action="'+a[0]+'">'+a[1]+'</button>':'')+'</div>'+
  activity+journal+'<section class="panel"><div class="row"><h2>'+(delegated&&!planned?'Сонгох боломжтой баг':'Ажлын явц')+' </h2><div class="spacer"></div>'+(s.outputs.some(o=>o.agent==='Тэнүүн')?'<button data-file="brief.svg">SVG</button>':'')+'<button data-file="report">Тайлан ↓</button></div><div>'+
  names.map((name,i)=>{
-  const o=s.outputs.find(o=>o.agent===name),current=i===n&&m.status==='running'
+  const o=s.outputs.find(o=>o.agent===name),current=s.progress?.agent===name
   const info=person(name,s.roles[name])
   if(!o)return '<div class="row agent">'+info+'<span class="tag '+(current?'gold':'')+'">'+(current?'Одоогийн шат':'Хүлээж байна')+'</span></div>'
   const id='out-'+m.id+'-'+i
-  return '<details class="agent done" id="'+id+'" '+(opened.has(id)?'open':'')+'><summary>'+info+'<span class="tag green">Ноорог ⌄</span></summary><pre>'+esc(o.content)+'</pre><button data-file="artifacts/'+o.id+'/download">Текст татах ↓</button></details>'
+  return '<details class="agent done" id="'+id+'" '+(opened.has(id)?'open':'')+'><summary>'+info+'<span class="tag '+(current||!o.complete?'gold':'green')+'">'+(current?'Засаж байна':o.complete?'Ноорог ⌄':'Дутуу ноорог ⌄')+'</span></summary>'+(o.complete?'':'<p class="muted">Загварын уртын хязгаарт хүрсэн тул төгсгөл нь дутуу байж болно. Засвар хүсэж болно.</p>')+'<pre>'+esc(o.content)+'</pre><div class="row"><button data-file="artifacts/'+o.id+'/download">Текст татах ↓</button>'+(canRevise&&!(delegated&&name==='Тэмүүлэн')?'<button data-revise="'+esc(name)+'">Засвар хүсэх</button>':'')+s.versions.filter(v=>v.agent===name).map((v,k)=>'<button data-file="artifacts/'+v.id+'/download">Хувилбар '+(k+1)+' ↓</button>').join('')+(o.seconds?'<small>'+duration(o.seconds)+'</small>':'')+'</div></details>'
  }).join('')+'</div></section>'
+ showProgress()
 }
+function duration(s){return s<60?s+' сек':Math.floor(s/60)+' мин '+s%60+' сек'}
+function showProgress(){const p=state?.progress,e=$('progress');if(e)e.textContent=p?p.agent+' ажиллаж байна · '+duration(Math.max(0,Math.floor(Date.now()/1000-p.started))):''}
 function person(name,role){return '<span class="avatar">'+esc(name[0])+'</span><div class="info"><b>'+esc(name)+'</b><small>'+esc(role)+'</small></div>'}
 function tab(people){$('board').hidden=people;$('directory').hidden=!people;$('title').textContent=people?'Агентууд':'Удирдлагын төв';$('home').classList.toggle('active',!people);$('people').classList.toggle('active',people)}
 $('people').onclick=()=>tab(true)
@@ -94,8 +102,14 @@ $('logout').onclick=()=>location.reload()
 $('create').onclick=()=>$('composer').showModal()
 $('close').onclick=()=>$('composer').close()
 $('newMission').onsubmit=e=>{e.preventDefault();act(async()=>{
- const result=await request('missions',{brief:$('brief').value.trim(),team:$('team').value,autonomous:$('autonomy').value==='aka'})
+ const result=await request('missions',{brief:$('brief').value.trim(),team:$('team').value,autonomous:$('autonomy').value==='aka',quick:$('speed').value==='quick'})
  selected=result.id;$('composer').close();$('newMission').reset();tab(false)
+})}
+$('older').onclick=()=>act(async()=>{limit=Math.min(1000,limit+50)})
+$('reviseClose').onclick=()=>$('reviser').close()
+$('revision').onsubmit=e=>{e.preventDefault();act(async()=>{
+ await request('missions/'+state.active.id+'/changes',{agent:revising,comment:$('comment').value.trim()})
+ $('reviser').close();$('revision').reset()
 })}
 $('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b&&!busy){selected=b.dataset.id;refresh()}}
 $('stop').onclick=()=>{if(state.stopped||confirm('Бүх идэвхтэй ажлыг түр зогсоох уу?'))act(()=>request('control/'+(state.stopped?'resume':'stop'),{}))}
@@ -103,6 +117,7 @@ $('detail').onclick=e=>{
  const b=e.target.closest('button');if(!b)return
  const path='missions/'+state.active.id+'/'
  if(b.hasAttribute('data-new'))$('create').click()
+ if(b.dataset.revise){revising=b.dataset.revise;$('reviseTitle').textContent=revising+' · засвар';$('reviseError').textContent='';$('reviser').showModal()}
  if(b.dataset.action)act(()=>request(path+b.dataset.action,{}))
  if(b.dataset.file)act(async()=>{
   const file=b.dataset.file,link=document.createElement('a')
@@ -111,5 +126,6 @@ $('detail').onclick=e=>{
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)
  })
 }
-setInterval(()=>{if(state&&!busy&&!document.hidden&&!$('composer').open)refresh()},3000)
+setInterval(()=>{if(state&&!busy&&!document.hidden&&!$('composer').open&&!$('reviser').open)refresh()},3000)
+setInterval(showProgress,1000)
 </script></html>
