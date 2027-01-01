@@ -36,6 +36,7 @@
 <div class="sum"><input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="0" aria-label="Дүн, төгрөгөөр"><span>₮</span></div>
 <div class="switch way" id="way" role="group" aria-label="Хуримтлалын чиглэл" hidden><button type="button" data-way="saving">Нэмэх</button><button type="button" data-way="withdraw">Авах</button></div>
 <div class="chips" id="chips" role="group" aria-label="Ангилал дарахад хадгална"></div>
+<button type="button" class="link" id="editTypes">Төрөл устгах</button>
 <details id="more"><summary>Өөр огноо, ангилал, тайлбар</summary><div class="row"><label>Огноо<input id="entryDay" type="date" required></label><label>Ангилал<input id="entryCategory" maxlength="40" placeholder="Бусад"></label><label>Тайлбар<input id="entryNote" maxlength="200"></label></div><button class="primary">Нэмэх</button></details></form>
 <div id="undo" role="status"></div>
 <div class="row center month"><button id="prevMonth" aria-label="Өмнөх сар">‹</button><input type="month" id="month" aria-label="Сар"><button id="nextMonth" aria-label="Дараагийн сар">›</button></div>
@@ -119,16 +120,18 @@ function display(){
  }
 }
 const tugrik=n=>Number(n).toLocaleString('mn-MN')+' ₮'
-const KINDS={expense:['Хүнс','Тээвэр','Түрээс','Үйлчилгээ','Цалин','Татвар','Бусад'],income:['Цалин','Борлуулалт','Үйлчилгээний орлого','Бусад'],saving:['Нөөц мөнгө','Аялал','Машин','Байр','Бусад'],withdraw:[]}
+const KINDS={expense:['Хүнс','Тээвэр','Өөрийгөө арчлах','Бусад'],income:['Цалин','Бусад'],saving:['Нөөц мөнгө','Аялал','Машин','Байр','Бусад'],withdraw:[]}
 const comesIn=kind=>kind==='income'||kind==='withdraw'
 const shiftMonth=(m,by)=>{const n=Number(m.slice(0,4))*12+Number(m.slice(5))-1+by;return Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0')}
-let book=null,only='',of='expense',full=false,turn=0
+let editing=false,book=null,only='',of='expense',full=false,turn=0
 // One tap on a category saves. Names the owner typed before join the fixed ones.
 function chips(){
  const kind=$('entryKind').value,own=book?[...book.now.items,...book.before.items].filter(i=>i.kind===kind).map(i=>i.category):[]
  const have=(book?.now.savings.names||[]).filter(c=>Number(c.amount)>0).map(c=>c.name)
- const names=kind==='withdraw'?have:[...new Set([...KINDS[kind].slice(0,-1),...(kind==='saving'?have:[]),...own].filter(c=>c!=='Бусад'))].slice(0,11).concat('Бусад')
- $('chips').innerHTML=names.map(c=>'<button type="button" data-category="'+esc(c)+'">'+esc(c)+'</button>').join('')||'<span class="muted">Авах хуримтлал алга</span>'
+ const names=kind==='withdraw'?have:[...new Set([...KINDS[kind].slice(0,-1),...(kind==='saving'?have:[]),...own].filter(c=>c!=='Бусад'&&!book?.now.hidden.some(t=>t.kind===kind&&t.name===c)))].slice(0,11).concat('Бусад')
+ if(kind==='withdraw')editing=false
+ $('editTypes').hidden=kind==='withdraw';$('editTypes').textContent=editing?'Болсон':'Төрөл устгах'
+ $('chips').innerHTML=(editing?names.filter(c=>c!=='Бусад'):names).map(c=>'<button type="button" '+(editing?'class="gone" aria-label="Устгах: '+esc(c)+'" data-hide':'data-category')+'="'+esc(c)+'">'+esc(c)+(editing?' ×':'')+'</button>').join('')||'<span class="muted">'+(editing?'Устгах төрөл алга':'Авах хуримтлал алга')+'</span>'
  $('entry').querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===(kind==='withdraw'?'saving':kind)))
  $('way').hidden=!['saving','withdraw'].includes(kind);$('way').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===kind))
 }
@@ -195,7 +198,11 @@ const record=category=>run(async()=>{
  told((category||'Бусад')+' · '+(comesIn(kind)?'+':'−')+amount+' ₮',()=>api('entries/'+id+'/delete',{}))
 })
 $('entry').onsubmit=e=>{e.preventDefault();record($('entryCategory').value)}
-$('entry').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.kind||b?.dataset.way){$('entryKind').value=b.dataset.kind||b.dataset.way;chips();$('entryAmount').focus()}else if(b?.dataset.category)record(b.dataset.category)}
+const hideType=(kind,name)=>run(async()=>{
+ await api('types',{kind,name,hidden:true});await loadEntries()
+ told('Устгасан төрөл: '+name,()=>api('types',{kind,name,hidden:false}))
+})
+$('entry').onclick=e=>{const b=e.target.closest('button');if(b?.id==='editTypes'){editing=!editing;chips();return}if(b?.dataset.hide){hideType($('entryKind').value,b.dataset.hide);return}if(b?.dataset.kind||b?.dataset.way){$('entryKind').value=b.dataset.kind||b.dataset.way;chips();$('entryAmount').focus()}else if(b?.dataset.category)record(b.dataset.category)}
 $('month').onchange=()=>run(loadEntries)
 $('prevMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,-1);run(loadEntries)}
 $('nextMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,1);run(loadEntries)}

@@ -27,6 +27,7 @@ def init():
         c.execute("""CREATE TABLE IF NOT EXISTS cash_entries(
             id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, amount BIGINT NOT NULL,
             category TEXT NOT NULL, note TEXT NOT NULL, created BIGINT NOT NULL)""")
+        c.execute("CREATE TABLE IF NOT EXISTS hidden_types(kind TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(kind,name))")
         c.execute("CREATE INDEX IF NOT EXISTS cash_entries_day_idx ON cash_entries(day)")
         c.execute("CREATE INDEX IF NOT EXISTS social_jobs_due_idx ON social_jobs(state,due)")
 
@@ -220,8 +221,22 @@ def add_entry(e:Entry):
             have=min(saved(c,day).get(category,0) for day in (e.day.isoformat(),"9999-12-31"))
             if amount>have:raise HTTPException(422,f"«{category}» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл {Decimal(max(have,0))/100:,} ₮")
         c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,category,e.note.strip(),time.time_ns()))
+        c.execute("DELETE FROM hidden_types WHERE kind=? AND name=?",(e.kind,category)) # Using a type again brings it back.
         event(c,"entry_added",key)
     return {"id":key}
+
+class TypeChoice(BaseModel):
+    kind:Literal["income","expense","saving"]
+    name:str=Field(min_length=1,max_length=40)
+    hidden:bool
+
+@router.post("/types")
+def choose_type(t:TypeChoice):
+    """Take a type off the buttons or put it back. Entries already written keep their type."""
+    with db() as c:
+        if t.hidden:c.execute("INSERT OR IGNORE INTO hidden_types VALUES(?,?)",(t.kind,t.name))
+        else:c.execute("DELETE FROM hidden_types WHERE kind=? AND name=?",(t.kind,t.name))
+    return {"ok":True}
 
 Month=Annotated[str,Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 WAITING=("approval","creative_approval","review","blocked","failed")
@@ -260,6 +275,7 @@ def dashboard(month:Month):
 def entries(month:Month):
     with db() as c:
         rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
+        hidden=[dict(r) for r in c.execute("SELECT kind,name FROM hidden_types ORDER BY kind,name")]
         growth=[(m,saved(c,m+"-31")) for m in half_year(month)]
     totals={"income":{},"expense":{},"saving":{},"withdraw":{}}
     for r in rows:
@@ -268,7 +284,7 @@ def entries(month:Month):
     def text(n):return str(Decimal(n)/100)
     def ranked(group):return [dict(name=k,amount=text(v)) for k,v in sorted(group.items(),key=lambda x:-x[1])]
     plus,minus,put,took=(sum(totals[k].values()) for k in ("income","expense","saving","withdraw"))
-    return dict(month=month,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
+    return dict(month=month,hidden=hidden,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
                 income=ranked(totals["income"]),expense=ranked(totals["expense"]),
                 savings=dict(month=text(put-took),names=ranked({k:v for k,v in growth[-1][1].items() if v}),
                              months=[dict(month=m,total=text(sum(left.values()))) for m,left in growth]),

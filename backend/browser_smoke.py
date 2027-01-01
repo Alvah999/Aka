@@ -179,6 +179,12 @@ with sync_playwright() as p:
   assert page.locator(".entry").count()==1
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
   page.click("#items [data-only]")
+  # A deleted type leaves the buttons, not the entries, and can be brought back.
+  page.click("[data-kind=expense]");page.click("#editTypes");page.click("[data-hide=Тээвэр]")
+  page.wait_for_function("!document.querySelector('[data-hide=Тээвэр]')")
+  assert page.is_visible("#ledger [data-only=Тээвэр]")
+  page.click("#undo button");page.wait_for_selector("[data-hide=Тээвэр]")
+  page.click("#editTypes");assert page.is_visible("#chips [data-category=Тээвэр]")
   # Savings: put in, take out, never more than is there.
   def save(way,amount,name):
    page.click("[data-kind=saving]");page.click(f"[data-way={way}]");page.fill("#entryAmount",amount);page.click(f"#chips [data-category={name}]")

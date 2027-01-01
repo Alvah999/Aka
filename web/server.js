@@ -4,7 +4,7 @@ const AKA=(()=>{
 const D=window.AKA_DATA,LEASE=30000,ATTEMPTS=24,EXTRA=4,LATE=900
 const COORDINATOR='Тэмүүлэн',CREATIVE='Сондор',REVIEWER='Сүлд'
 const missions=new Map(),entries=new Map(),jobs=new Map(),me=Math.random().toString(36).slice(2)
-let control={},drafts=new Map(),opened='',closeDrafts=null,root='',db,sample,downloads,busy=false,note=()=>{}
+let control={},hidden=[],drafts=new Map(),opened='',closeDrafts=null,root='',db,sample,downloads,busy=false,note=()=>{}
 const fail=(text,code=409)=>{throw Object.assign(Error(text),{code})}
 const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8)
 const pad=n=>String(n).padStart(2,'0')
@@ -12,7 +12,7 @@ const pad=n=>String(n).padStart(2,'0')
 // Storage. Everything is under the owner's own subtree, which nobody else can read.
 const list=name=>db.collection(root+'/lists/'+name)
 const draftsOf=mission=>db.collection(root+'/lists/missions/'+mission+'/drafts')
-const settings=()=>db.doc(root+'/control')
+const settings=()=>db.doc(root+'/control'),types=()=>db.doc(root+'/types')
 async function write(job){
  try{return await job()}
  catch(e){
@@ -34,7 +34,8 @@ async function connect(){
  if(!store||!who)fail('Хадгалах сантай холбогдсонгүй. claude.ai дээр өөрийн эрхээр нэвтэрч нээнэ үү.')
  db=store;sample=ask;downloads=files;root='data/users/'+who
  await Promise.all([follow(list('missions'),missions),follow(list('entries'),entries),follow(list('jobs'),jobs),
-  new Promise((resolve,reject)=>settings().onSnapshot(s=>{control=s.data()||{};if(!s.metadata.fromCache)resolve()},reject))])
+  new Promise((resolve,reject)=>settings().onSnapshot(s=>{control=s.data()||{};if(!s.metadata.fromCache)resolve()},reject)),
+  new Promise((resolve,reject)=>types().onSnapshot(s=>{hidden=s.data()?.hidden||[];if(!s.metadata.fromCache)resolve()},reject))])
 }
 let linked,timer
 // A slow connection shows a message, and the page keeps asking until the storage answers.
@@ -200,6 +201,12 @@ function dashboard(month){
   missions:{waiting:waiting.slice(0,5).map(({brief,status})=>({brief:brief.slice(0,120),status})),waiting_total:waiting.length},
   posts:{upcoming:posts.filter(j=>['draft','scheduled'].includes(j.state)&&j.due>=now&&j.due<now+7*86400).slice(0,5),problems:posts.filter(j=>j.state==='missed'&&j.due>now-7*86400).slice(-5)}}
 }
+// Types taken off the buttons. Entries already written keep their type.
+async function chooseType({kind,name,hidden:off}){
+ const next=hidden.filter(t=>t.kind!==kind||t.name!==name);if(off)next.push({kind,name})
+ if(off||next.length!==hidden.length){await write(()=>types().set({hidden:next}));hidden=next}
+ return {ok:true}
+}
 async function addEntry(b){
  const raw=String(b.amount).replace(/[\s₮]/g,''),plain=/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw)?raw.replace(/,/g,''):raw
  const amount=/^\d+(\.\d{1,2})?$/.test(plain)?Math.round(Number(plain)*100):0
@@ -210,7 +217,7 @@ async function addEntry(b){
   const have=Math.min(...[e.day,'9999-12-31'].map(d=>saved(d).get(e.category)||0))
   if(amount>have)fail('«'+e.category+'» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл '+(Math.max(have,0)/100).toLocaleString('en-US')+' ₮',422)
  }
- await write(()=>list('entries').doc(key).set(e));entries.set(key,e);return {id:key}
+ await write(()=>list('entries').doc(key).set(e));entries.set(key,e);await chooseType({kind:e.kind,name:e.category,hidden:false});return {id:key}
 }
 
 // Content plan: a reminder list. The owner publishes each post.
@@ -219,12 +226,13 @@ const plans=()=>[...jobs].map(([id,j])=>({...j,id,week:week(j.due),label:'',acco
 async function personal(path,q,b){
  if(path==='overview')return {live:false,stopped:!!control.stopped,jobs:plans().filter(j=>j.state!=='cancelled')}
  if(path==='dashboard')return dashboard(q.get('month'))
+ if(path==='types')return chooseType(b)
  if(path==='entries'&&b)return addEntry(b)
  if(path==='entries'){
   const month=q.get('month'),plus=of(month,'income'),minus=of(month,'expense')
   const left=[...saved(month+'-31')].filter(([,n])=>n).sort((a,b)=>b[1]-a[1]).map(([name,n])=>({name,amount:text(n)}))
   const savings={month:text(sum(of(month,'saving'))-sum(of(month,'withdraw'))),names:left,months:halfYear(month).map(m=>({month:m,total:text([...saved(m+'-31').values()].reduce((a,b)=>a+b,0))}))}
-  return {month,savings,incoming:text(sum(plus)),outgoing:text(sum(minus)),net:text(sum(plus)-sum(minus)),income:group(plus),expense:group(minus),
+  return {month,hidden,savings,incoming:text(sum(plus)),outgoing:text(sum(minus)),net:text(sum(plus)-sum(minus)),income:group(plus),expense:group(minus),
    items:[...entries].filter(([,e])=>e.day.startsWith(month)).sort(([,x],[,y])=>y.day.localeCompare(x.day)||y.created-x.created).map(([id,e])=>({id,...e,amount:text(e.amount)}))}
  }
  if(path==='video')return {digest:''}
