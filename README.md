@@ -10,3 +10,6 @@ The home page `/` is a 3D office with all 33 agents at their desks. Labels show 
 A task given to one agent runs that agent and then Сүлд's check. The owner still approves before anything starts.
 
 `python browser_smoke.py` tests both screen sizes; pass `1340` or `390` to run one.
+
+## GitHub Pages sample
+GitHub Pages cannot run the server, so it shows a sample: the same pages with made-up data, no login, no AI and no outside requests. Build it with `python demo/build.py OUTPUT_FOLDER` and publish that folder as the `gh-pages` branch. Nothing typed there is saved after the tab closes.

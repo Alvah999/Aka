@@ -14,6 +14,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q .
       - run: python -m unittest test_app test_personal test_schema_init test_import_sqlite test_upgrade
+      - run: python ../demo/build.py "$RUNNER_TEMP/demo"
   postgres:
     runs-on: ubuntu-latest
     defaults:
