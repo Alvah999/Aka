@@ -17,14 +17,26 @@ BASE="http://127.0.0.1:"+str(PORT)
 os.environ.update(AKA_OWNER_TOKEN="example", AKA_DB=tmp.name+"/ui.db", AKA_EXECUTION_MODE="test")
 import app, worker
 
+# The fake agents wait until the page has shown them at work, so a slow machine cannot miss it.
+seen=threading.Event()
+
+# GitHub shows this line on the run page, also without opening the log.
+def explain(kind,error,trace):
+    sys.__excepthook__(kind,error,trace)
+    while trace.tb_next and trace.tb_next.tb_frame.f_code.co_filename==__file__:
+        trace=trace.tb_next
+    if os.getenv("GITHUB_ACTIONS"):
+        print(f"::error file=backend/browser_smoke.py,line={trace.tb_lineno}::"+str(error).replace("\n"," ")[:700],flush=True)
+sys.excepthook=explain
+
 class Fake:
     def structured(self, instructions, data, schema, tokens):
-        time.sleep(.8)
+        seen.wait(60)
         if "specialists" in data:
             return {"assignments":[{"agent":"Мишээл","task":"Storyboard"}]}
         return dict(draft="Draft",message="handoff",memory="<script>bad()</script>")
     def generate(self,*args):
-        time.sleep(.8)
+        seen.wait(60)
         return "Туршилтын ноорог <script>alert(1)</script>"
 
 def loop():
@@ -41,10 +53,10 @@ for _ in range(100):
 assert server.started
 threading.Thread(target=loop,daemon=True).start()
 with sync_playwright() as p:
- b=p.chromium.launch()
+ b=p.chromium.launch(args=["--enable-unsafe-swiftshader"]) # 3D without a graphics card
  for w in WIDTHS:
   page=b.new_page(viewport={"width":w,"height":920})
-  page.set_default_timeout(10000)
+  page.set_default_timeout(30000)
   errors=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(BASE)
@@ -84,9 +96,11 @@ with sync_playwright() as p:
    page.select_option("#speed","quick")
   page.fill("#brief","Net Property төслийн 30 секундийн видео зохиол гарга.")
   page.click("#newMission button.primary")
+  seen.clear()
   page.click('#now [data-action=approve]')
   page.wait_for_selector('.tag3d.working')
   page.screenshot(path='AKA-working-'+str(w)+'.png',full_page=True)
+  seen.set()
   page.wait_for_selector('#now [data-action=creative]')
   page.wait_for_selector('.tag3d.you:has-text("Сондор")')
   page.click("[data-tab=missions]")
