@@ -178,6 +178,22 @@ with sync_playwright() as p:
   page.click("[data-only=Хүнс]")
   assert page.locator(".entry").count()==1
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
+  page.click("#items [data-only]")
+  # Savings: put in, take out, never more than is there.
+  def save(way,amount,name):
+   page.click("[data-kind=saving]");page.click(f"[data-way={way}]");page.fill("#entryAmount",amount);page.click(f"#chips [data-category={name}]")
+  save("saving","300,000","Аялал");page.wait_for_selector("#undo:has-text('300,000')")
+  save("withdraw","400,000","Аялал");page.wait_for_selector("#error:has-text('300,000')")
+  save("withdraw","100,000","Аялал");page.wait_for_selector("#undo:has-text('+100,000')")
+  assert "200" in page.inner_text("#savedTotal")
+  assert page.locator("#growth .slot").count()==6
+  page.hover("#growth .slot >> nth=5");assert "Хуримтлал" in page.inner_text("#growth .tip")
+  page.click("#savings [data-only=Аялал]")
+  assert page.locator(".entry").count()==2
+  page.screenshot(path='AKA-savings-'+str(w)+'.png',full_page=True)
+  for left in (1,0):
+   page.locator(".entry:has-text('Хуримтлал') [data-delete]").first.click()
+   page.wait_for_function(f"[...document.querySelectorAll('.entry')].filter(e=>e.textContent.includes('Хуримтлал')).length=={left}")
   page.click("[data-tab=summary]")
   page.wait_for_selector("#sumChart .slot")
   assert page.locator("#sumChart .slot").count()==6

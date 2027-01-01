@@ -188,8 +188,11 @@ const today=()=>new Date(Date.now()+288e5).toISOString().slice(0,10),text=n=>Str
 const sum=rows=>rows.reduce((n,e)=>n+e.amount,0)
 const of=(month,kind)=>[...entries.values()].filter(e=>e.day.startsWith(month)&&e.kind===kind)
 function group(rows){const g=new Map();for(const e of rows)g.set(e.category,(g.get(e.category)||0)+e.amount);return [...g].sort((a,b)=>b[1]-a[1]).map(([name,amount])=>({name,amount:text(amount)}))}
+// Savings left under each name at the end of a day. They are neither income nor spending.
+function saved(day){const g=new Map();for(const e of entries.values())if(['saving','withdraw'].includes(e.kind)&&e.day<=day)g.set(e.category,(g.get(e.category)||0)+(e.kind==='saving'?e.amount:-e.amount));return g}
+const halfYear=month=>{const last=Number(month.slice(0,4))*12+Number(month.slice(5))-1;return [5,4,3,2,1,0].map(b=>Math.floor((last-b)/12)+'-'+pad((last-b)%12+1))}
 function dashboard(month){
- const last=Number(month.slice(0,4))*12+Number(month.slice(5))-1,months=[5,4,3,2,1,0].map(b=>Math.floor((last-b)/12)+'-'+pad((last-b)%12+1))
+ const months=halfYear(month)
  const spent=group(of(month,'expense')),rest=spent.slice(5).reduce((n,x)=>n+Math.round(x.amount*100),0),all=newest().map(([,m])=>m),now=Date.now()/1000
  const waiting=all.filter(m=>['approval','creative_approval','review','blocked','failed'].includes(m.status)),posts=plans()
  return {months:months.map(m=>({month:m,income:text(sum(of(m,'income'))),expense:text(sum(of(m,'expense')))})),
@@ -201,8 +204,12 @@ async function addEntry(b){
  const raw=String(b.amount).replace(/[\s₮]/g,''),plain=/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw)?raw.replace(/,/g,''):raw
  const amount=/^\d+(\.\d{1,2})?$/.test(plain)?Math.round(Number(plain)*100):0
  if(!(amount>0&&amount<=1e15))fail('Дүнг зөвхөн эерэг тоогоор бичнэ үү. Жишээ нь 50000 эсвэл 50,000',422)
- if(!/^[12]\d{3}-\d\d-\d\d$/.test(b.day)||!['income','expense'].includes(b.kind))fail('Огноогоо шалгана уу',422)
+ if(!/^[12]\d{3}-\d\d-\d\d$/.test(b.day)||!['income','expense','saving','withdraw'].includes(b.kind))fail('Огноогоо шалгана уу',422)
  const key=id(),e={day:b.day,kind:b.kind,amount,category:b.category.trim().slice(0,40)||'Бусад',note:b.note.trim().slice(0,200),created:Date.now()}
+ if(e.kind==='withdraw'){
+  const have=Math.min(...[e.day,'9999-12-31'].map(d=>saved(d).get(e.category)||0))
+  if(amount>have)fail('«'+e.category+'» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл '+(Math.max(have,0)/100).toLocaleString('en-US')+' ₮',422)
+ }
  await write(()=>list('entries').doc(key).set(e));entries.set(key,e);return {id:key}
 }
 
@@ -215,7 +222,9 @@ async function personal(path,q,b){
  if(path==='entries'&&b)return addEntry(b)
  if(path==='entries'){
   const month=q.get('month'),plus=of(month,'income'),minus=of(month,'expense')
-  return {month,incoming:text(sum(plus)),outgoing:text(sum(minus)),net:text(sum(plus)-sum(minus)),income:group(plus),expense:group(minus),
+  const left=[...saved(month+'-31')].filter(([,n])=>n).sort((a,b)=>b[1]-a[1]).map(([name,n])=>({name,amount:text(n)}))
+  const savings={month:text(sum(of(month,'saving'))-sum(of(month,'withdraw'))),names:left,months:halfYear(month).map(m=>({month:m,total:text([...saved(m+'-31').values()].reduce((a,b)=>a+b,0))}))}
+  return {month,savings,incoming:text(sum(plus)),outgoing:text(sum(minus)),net:text(sum(plus)-sum(minus)),income:group(plus),expense:group(minus),
    items:[...entries].filter(([,e])=>e.day.startsWith(month)).sort(([,x],[,y])=>y.day.localeCompare(x.day)||y.created-x.created).map(([id,e])=>({id,...e,amount:text(e.amount)}))}
  }
  if(path==='video')return {digest:''}

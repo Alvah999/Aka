@@ -32,8 +32,9 @@
 <section id="calendar" hidden><div class="title"><h1>Нийтлэх хуваарь</h1><p>Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p><button id="refresh" style="margin-top:12px">Шинэчлэх</button></div>
 <div id="weeks"></div></section>
 <section id="finance" hidden><h1>Санхүү</h1>
-<form class="box quick" id="entry"><div class="switch" role="group" aria-label="Төрөл"><button type="button" data-kind="expense">Зарлага</button><button type="button" data-kind="income">Орлого</button></div><input type="hidden" id="entryKind" value="expense">
+<form class="box quick" id="entry"><div class="switch" role="group" aria-label="Төрөл"><button type="button" data-kind="expense">Зарлага</button><button type="button" data-kind="income">Орлого</button><button type="button" data-kind="saving">Хуримтлал</button></div><input type="hidden" id="entryKind" value="expense">
 <div class="sum"><input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="0" aria-label="Дүн, төгрөгөөр"><span>₮</span></div>
+<div class="switch way" id="way" role="group" aria-label="Хуримтлалын чиглэл" hidden><button type="button" data-way="saving">Нэмэх</button><button type="button" data-way="withdraw">Авах</button></div>
 <div class="chips" id="chips" role="group" aria-label="Ангилал дарахад хадгална"></div>
 <details id="more"><summary>Өөр огноо, ангилал, тайлбар</summary><div class="row"><label>Огноо<input id="entryDay" type="date" required></label><label>Ангилал<input id="entryCategory" maxlength="40" placeholder="Бусад"></label><label>Тайлбар<input id="entryNote" maxlength="200"></label></div><button class="primary">Нэмэх</button></details></form>
 <div id="undo" role="status"></div>
@@ -118,14 +119,18 @@ function display(){
  }
 }
 const tugrik=n=>Number(n).toLocaleString('mn-MN')+' ₮'
-const KINDS={expense:['Хүнс','Тээвэр','Түрээс','Үйлчилгээ','Цалин','Татвар','Бусад'],income:['Цалин','Борлуулалт','Үйлчилгээний орлого','Бусад']}
+const KINDS={expense:['Хүнс','Тээвэр','Түрээс','Үйлчилгээ','Цалин','Татвар','Бусад'],income:['Цалин','Борлуулалт','Үйлчилгээний орлого','Бусад'],saving:['Нөөц мөнгө','Аялал','Машин','Байр','Бусад'],withdraw:[]}
+const comesIn=kind=>kind==='income'||kind==='withdraw'
 const shiftMonth=(m,by)=>{const n=Number(m.slice(0,4))*12+Number(m.slice(5))-1+by;return Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0')}
-let book=null,only='',full=false,turn=0
+let book=null,only='',of='expense',full=false,turn=0
 // One tap on a category saves. Names the owner typed before join the fixed ones.
 function chips(){
  const kind=$('entryKind').value,own=book?[...book.now.items,...book.before.items].filter(i=>i.kind===kind).map(i=>i.category):[]
- $('chips').innerHTML=[...new Set([...KINDS[kind].slice(0,-1),...own.filter(c=>c!=='Бусад')])].slice(0,11).concat('Бусад').map(c=>'<button type="button" data-category="'+esc(c)+'">'+esc(c)+'</button>').join('')
- $('entry').querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind))
+ const have=(book?.now.savings.names||[]).filter(c=>Number(c.amount)>0).map(c=>c.name)
+ const names=kind==='withdraw'?have:[...new Set([...KINDS[kind].slice(0,-1),...(kind==='saving'?have:[]),...own].filter(c=>c!=='Бусад'))].slice(0,11).concat('Бусад')
+ $('chips').innerHTML=names.map(c=>'<button type="button" data-category="'+esc(c)+'">'+esc(c)+'</button>').join('')||'<span class="muted">Авах хуримтлал алга</span>'
+ $('entry').querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===(kind==='withdraw'?'saving':kind)))
+ $('way').hidden=!['saving','withdraw'].includes(kind);$('way').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.way===kind))
 }
 chips()
 $('entryDay').value=ub(Date.now()/1000).slice(0,10);$('month').value=$('sumMonth').value=$('entryDay').value.slice(0,7)
@@ -137,21 +142,24 @@ async function loadEntries(){
  book={now,before,months:year.months.map(x=>({month:x.month,income:Number(x.income),expense:Number(x.expense)}))};only='';full=false;chips();showBook(m)
 }
 function showBook(m){
- const r=book.now,plus=Number(r.incoming),minus=Number(r.outgoing),net=Number(r.net)
+ const r=book.now,plus=Number(r.incoming),minus=Number(r.outgoing),moved=Number(r.savings.month),net=Number(r.net)-moved,put=r.savings.names.reduce((n,c)=>n+Number(c.amount),0)
  const tile=(name,value,note,id)=>'<div class="box">'+name+'<b'+(id?' id="'+id+'"':'')+' title="'+tugrik(value)+'">'+(value<0?'−':'')+compact(Math.abs(value))+' ₮</b><small>'+(note||'&nbsp;')+'</small></div>'
- const tiles='<div class="tiles">'+tile('Орлого',plus,change(plus,Number(book.before.incoming)))+tile('Үлдэгдэл',net,plus&&net>0?'Орлогын '+Math.round(net/plus*100)+'% үлдсэн':'','net')+tile('Зарлага',minus,change(minus,Number(book.before.outgoing)))+'</div>'
- if(!book.months.some(x=>x.income||x.expense)){$('ledger').innerHTML=tiles+'<p class="muted empty">Дүнгээ бичээд ангилалаа дарахад график энд гарна.</p>';return}
+ const tiles='<div class="tiles">'+tile('Орлого',plus,change(plus,Number(book.before.incoming)))+tile('Үлдэгдэл',net,moved?(moved>0?'Хуримтлалд ':'Хуримтлалаас ')+compact(Math.abs(moved))+' ₮':plus&&net>0?'Орлогын '+Math.round(net/plus*100)+'% үлдсэн':'','net')+tile('Зарлага',minus,change(minus,Number(book.before.outgoing)))+'</div>'
+ const saving=r.savings.names.length||r.savings.months.some(x=>Number(x.total)),money=book.months.some(x=>x.income||x.expense)
+ if(!money&&!saving){$('ledger').innerHTML=tiles+'<p class="muted empty">Дүнгээ бичээд ангилалаа дарахад график энд гарна.</p>';return}
  const shown=r.expense.slice(0,7),rest=r.expense.slice(7).reduce((n,c)=>n+Number(c.amount),0),top=Number(shown[0]?.amount)||1
- const bar=(name,n,pick)=>'<button class="bar" '+(pick?'data-only="'+esc(name)+'"':'disabled')+'><div><span>'+esc(name)+'</span><span>'+compact(n)+' ₮ · '+Math.round(n/minus*100)+'%</span></div><span class="fill expense" style="width:'+Math.min(100,100*n/top)+'%"></span></button>'
- $('ledger').innerHTML=tiles+'<div class="box"><h3 id="paceTitle"></h3><div class="legend"><small><span class="key expense"></span>Энэ сар</small><small id="past"><span class="key before"></span>Өмнөх сар</small></div><div class="chart" id="pace"></div></div>'+
+ const bar=(name,n,pick,kind='expense',all=minus,most=top)=>'<button class="bar" '+(pick?'data-only="'+esc(name)+'" data-of="'+kind+'"':'disabled')+'><div><span>'+esc(name)+'</span><span>'+compact(n)+' ₮ · '+Math.round(n/all*100)+'%</span></div><span class="fill '+kind+'" style="width:'+Math.max(0,Math.min(100,100*n/most))+'%"></span></button>'
+ $('ledger').innerHTML=tiles+(saving?'<div class="pair" id="savings"><div class="box"><h3>Хуримтлал</h3><b class="big" id="savedTotal">'+tugrik(put)+'</b><div class="fill-height bars">'+r.savings.names.map(c=>bar(c.name,Number(c.amount),true,'saving',put,Number(r.savings.names[0].amount))).join('')+'</div></div><div class="box"><h3>Хуримтлалын өсөлт</h3><div class="fill-height"><div class="chart" id="growth"></div></div></div></div>':'')+(money?'<div class="box"><h3 id="paceTitle"></h3><div class="legend"><small><span class="key expense"></span>Энэ сар</small><small id="past"><span class="key before"></span>Өмнөх сар</small></div><div class="chart" id="pace"></div></div>'+
  '<div class="pair"><div class="box"><h3>Юунд зарцуулсан бэ</h3><div class="fill-height bars">'+(shown.map(c=>bar(c.name,Number(c.amount),true)).join('')+(rest?bar('Бусад ангилал',rest):'')||'<p class="muted empty">Зарлага алга</p>')+'</div></div>'+
- '<div class="box"><h3>Сүүлийн 6 сар</h3><div class="fill-height"><div class="legend"><small><span class="key income"></span>Орлого</small><small><span class="key expense"></span>Зарлага</small></div><div class="chart" id="half"></div></div></div></div><div class="box" id="items"></div>'
- drawPace(m);drawMonths(book.months,$('half'));showItems()
+ '<div class="box"><h3>Сүүлийн 6 сар</h3><div class="fill-height"><div class="legend"><small><span class="key income"></span>Орлого</small><small><span class="key expense"></span>Зарлага</small></div><div class="chart" id="half"></div></div></div></div>':'')+'<div class="box" id="items"></div>'
+ if(money){drawPace(m);drawMonths(book.months,$('half'))}
+ if(saving)drawMonths(r.savings.months.map(x=>({month:x.month,saving:Number(x.total)})),$('growth'),[['saving','Хуримтлал','#12876a']])
+ showItems()
 }
 function showItems(){
- const all=book.now.items.filter(i=>!only||(i.kind==='expense'&&i.category===only)),list=full||only?all:all.slice(0,6)
- $('ledger').querySelectorAll('[data-only]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.only===only))
- $('items').innerHTML='<h3>'+(only?esc(only)+' <button type="button" class="link" data-only="">× Бүгд</button>':'Бичилт')+'</h3>'+(list.map(i=>'<div class="item entry"><span><small>'+Number(i.day.slice(8))+'</small> '+esc(i.category)+(i.note?' <small>'+esc(i.note)+'</small>':'')+'</span><span><b>'+(i.kind==='income'?'+':'−')+tugrik(i.amount)+'</b><button type="button" class="remove" data-delete="'+esc(i.id)+'" aria-label="Устгах">×</button></span></div>').join('')||'<p class="muted empty">Энэ сард бичилт алга</p>')+(list.length<all.length?'<button type="button" class="link" data-all>Бүгдийг харах · '+all.length+'</button>':'')
+ const all=book.now.items.filter(i=>!only||(i.category===only&&(of==='expense'?i.kind==='expense':['saving','withdraw'].includes(i.kind)))),list=full||only?all:all.slice(0,6)
+ $('ledger').querySelectorAll('[data-only]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.only===only&&b.dataset.of===of))
+ $('items').innerHTML='<h3>'+(only?esc(only)+' <button type="button" class="link" data-only="">× Бүгд</button>':'Бичилт')+'</h3>'+(list.map(i=>'<div class="item entry"><span><small>'+Number(i.day.slice(8))+'</small> '+(i.kind==='saving'?'Хуримтлалд · ':i.kind==='withdraw'?'Хуримтлалаас · ':'')+esc(i.category)+(i.note?' <small>'+esc(i.note)+'</small>':'')+'</span><span><b>'+(comesIn(i.kind)?'+':'−')+tugrik(i.amount)+'</b><button type="button" class="remove" data-delete="'+esc(i.id)+'" aria-label="Устгах">×</button></span></div>').join('')||'<p class="muted empty">Энэ сард бичилт алга</p>')+(list.length<all.length?'<button type="button" class="link" data-all>Бүгдийг харах · '+all.length+'</button>':'')
 }
 // Spending added up day by day, against the month before.
 function drawPace(m){
@@ -184,17 +192,17 @@ const record=category=>run(async()=>{
  if(!amount.trim()){$('entryAmount').classList.add('need');setTimeout(()=>{$('entryAmount').classList.remove('need');$('entryAmount').focus()},0);throw Error('Эхлээд дүнгээ бичнэ үү.')}
  const {id}=await addEntry(kind,amount,day,category,$('entryNote').value)
  $('month').value=day.slice(0,7);$('entryAmount').value=$('entryNote').value=$('entryCategory').value='';await loadEntries()
- told((category||'Бусад')+' · '+(kind==='income'?'+':'−')+amount+' ₮',()=>api('entries/'+id+'/delete',{}))
+ told((category||'Бусад')+' · '+(comesIn(kind)?'+':'−')+amount+' ₮',()=>api('entries/'+id+'/delete',{}))
 })
 $('entry').onsubmit=e=>{e.preventDefault();record($('entryCategory').value)}
-$('entry').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.kind){$('entryKind').value=b.dataset.kind;chips();$('entryAmount').focus()}else if(b?.dataset.category)record(b.dataset.category)}
+$('entry').onclick=e=>{const b=e.target.closest('button');if(b?.dataset.kind||b?.dataset.way){$('entryKind').value=b.dataset.kind||b.dataset.way;chips();$('entryAmount').focus()}else if(b?.dataset.category)record(b.dataset.category)}
 $('month').onchange=()=>run(loadEntries)
 $('prevMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,-1);run(loadEntries)}
 $('nextMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,1);run(loadEntries)}
 $('ledger').onclick=e=>{
  const b=e.target.closest('button');if(!b)return
  if(b.hasAttribute('data-all')){full=true;showItems()}
- else if(b.hasAttribute('data-only')){only=only===b.dataset.only?'':b.dataset.only;showItems();if(only)$('items').scrollIntoView({block:'nearest',behavior:'smooth'})}
+ else if(b.hasAttribute('data-only')){const same=only===b.dataset.only&&of===b.dataset.of;only=same?'':b.dataset.only;of=b.dataset.of||'expense';showItems();if(only)$('items').scrollIntoView({block:'nearest',behavior:'smooth'})}
  else if(b.dataset.delete){const i=book.now.items.find(x=>x.id===b.dataset.delete);run(async()=>{await api('entries/'+i.id+'/delete',{});await loadEntries();told('Устгасан: '+i.category,()=>addEntry(i.kind,i.amount,i.day,i.category,i.note))})}
 }
 const missionStates={approval:'Эхлүүлэх зөвшөөрөл',creative_approval:'Чиглэл батлах',review:'Эцсийн хяналт',blocked:'AI хүлээж байна',failed:'Алдаа гарсан'}
@@ -222,14 +230,14 @@ async function loadSummary(){
 }
 const scale=peak=>{const unit=10**Math.floor(Math.log10(peak/3||1));return [1,1.5,2,2.5,5,10].map(k=>k*unit).find(k=>k*3>=peak)}
 const axis=(W,left,y,step)=>[0,1,2,3].map(i=>'<line x1="'+left+'" x2="'+W+'" y1="'+y(i*step)+'" y2="'+y(i*step)+'" stroke="#e8e6ef"/><text x="'+(left-8)+'" y="'+(y(i*step)+4)+'" text-anchor="end">'+compact(i*step)+'</text>').join('')
-function drawMonths(rows,host=$('sumChart')){
- const W=Math.max(300,host.clientWidth||520),H=230,left=58,base=H-28,top=16,peak=Math.max(...rows.flatMap(r=>[r.income,r.expense]))
+function drawMonths(rows,host=$('sumChart'),series=[['income','Орлого','#6444d8'],['expense','Зарлага','#eb6834']]){
+ const W=Math.max(300,host.clientWidth||520),H=230,left=58,base=H-28,top=16,peak=Math.max(1,...rows.flatMap(r=>series.map(([k])=>r[k])))
  const step=scale(peak)
  const y=v=>base-(base-top)*v/(step*3),slot=(W-left)/rows.length,w=Math.min(24,slot/2-5)
- const column=(x,v,color)=>{const h=base-y(v),r=Math.min(4,h);return v?'<path fill="'+color+'" d="M'+x+' '+base+'v'+-(h-r)+'q0 '+-r+' '+r+' '+-r+'h'+(w-2*r)+'q'+r+' 0 '+r+' '+r+'v'+(h-r)+'z"/>':''}
- host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Сүүлийн 6 сарын орлого, зарлага">'+axis(W,left,y,step)+
- rows.map((r,i)=>{const x=left+i*slot,c=x+slot/2;return '<g class="slot" tabindex="0" role="img" data-i="'+i+'" aria-label="'+r.month+': Орлого '+tugrik(r.income)+', Зарлага '+tugrik(r.expense)+'"><rect class="hit" x="'+x+'" y="'+top+'" width="'+slot+'" height="'+(H-top)+'" rx="8"/>'+column(c-w-1,r.income,'#6444d8')+column(c+1,r.expense,'#eb6834')+'<text x="'+c+'" y="'+(H-9)+'" text-anchor="middle">'+Number(r.month.slice(5))+(slot<56?'':'-р сар')+'</text></g>'}).join('')+'</svg><div class="tip" hidden></div>'
- const tip=host.lastChild,show=e=>{const g=e.target.closest('.slot');if(!g)return hide();const r=rows[g.dataset.i];tip.innerHTML=monthName(r.month)+'<br><i class="income"></i><b>'+tugrik(r.income)+'</b> Орлого<br><i class="expense"></i><b>'+tugrik(r.expense)+'</b> Зарлага<br><b>'+tugrik(r.income-r.expense)+'</b> Зөрүү';tip.hidden=false
+ const column=(x,v,color)=>{const h=base-y(v),r=Math.min(4,h);return v>0?'<path fill="'+color+'" d="M'+x+' '+base+'v'+-(h-r)+'q0 '+-r+' '+r+' '+-r+'h'+(w-2*r)+'q'+r+' 0 '+r+' '+r+'v'+(h-r)+'z"/>':''}
+ host.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Сүүлийн 6 сар: '+series.map(x=>x[1]).join(', ')+'">'+axis(W,left,y,step)+
+ rows.map((r,i)=>{const x=left+i*slot,c=x+slot/2;return '<g class="slot" tabindex="0" role="img" data-i="'+i+'" aria-label="'+r.month+': '+series.map(([k,name])=>name+' '+tugrik(r[k])).join(', ')+'"><rect class="hit" x="'+x+'" y="'+top+'" width="'+slot+'" height="'+(H-top)+'" rx="8"/>'+(series.length>1?column(c-w-1,r[series[0][0]],series[0][2])+column(c+1,r[series[1][0]],series[1][2]):column(c-w/2,r[series[0][0]],series[0][2]))+'<text x="'+c+'" y="'+(H-9)+'" text-anchor="middle">'+Number(r.month.slice(5))+(slot<56?'':'-р сар')+'</text></g>'}).join('')+'</svg><div class="tip" hidden></div>'
+ const tip=host.lastChild,show=e=>{const g=e.target.closest('.slot');if(!g)return hide();const r=rows[g.dataset.i];tip.innerHTML=monthName(r.month)+series.map(([k,name])=>'<br><i class="'+k+'"></i><b>'+tugrik(r[k])+'</b> '+name).join('')+(series.length>1?'<br><b>'+tugrik(r.income-r.expense)+'</b> Зөрүү':'');tip.hidden=false
   const max=host.clientWidth-tip.offsetWidth;tip.style.left=Math.max(0,Math.min(max,(left+(+g.dataset.i+.5)*slot)*host.clientWidth/W-tip.offsetWidth/2))+'px';tip.style.top='-34px'},hide=()=>{tip.hidden=true}
  const svg=host.firstChild;svg.onpointermove=show;svg.addEventListener('focusin',show);svg.addEventListener('focusout',hide);svg.onpointerleave=hide
 }

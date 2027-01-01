@@ -191,10 +191,21 @@ def scheduler():
 
 class Entry(BaseModel):
     day:date_type
-    kind:Literal["income","expense"]
+    kind:Literal["income","expense","saving","withdraw"]
     amount:str=Field(min_length=1,max_length=30)
     category:str=Field(default="",max_length=40)
     note:str=Field(default="",max_length=200)
+
+def saved(c,day):
+    """Savings left under each name at the end of a day. Savings are neither income nor spending."""
+    left={}
+    for r in c.execute("SELECT category,kind,SUM(amount) AS total FROM cash_entries WHERE kind IN ('saving','withdraw') AND day<=? GROUP BY category,kind",(day,)):
+        left[r["category"]]=left.get(r["category"],0)+(1 if r["kind"]=="saving" else -1)*int(r["total"])
+    return left
+
+def half_year(month):
+    last=int(month[:4])*12+int(month[5:])-1
+    return [f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
 
 @router.post("/entries")
 def add_entry(e:Entry):
@@ -202,8 +213,13 @@ def add_entry(e:Entry):
     except Exception:amount=0
     if not 0<amount<=10**15:raise HTTPException(422,"Дүнг зөвхөн эерэг тоогоор бичнэ үү. Жишээ нь 50000 эсвэл 50,000")
     key=uuid.uuid4().hex
+    category=e.category.strip() or "Бусад"
     with db() as c:
-        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,e.category.strip() or "Бусад",e.note.strip(),time.time_ns()))
+        if e.kind=="withdraw":
+            # Money can only come out of savings that were there on that day and are still there.
+            have=min(saved(c,day).get(category,0) for day in (e.day.isoformat(),"9999-12-31"))
+            if amount>have:raise HTTPException(422,f"«{category}» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл {Decimal(max(have,0))/100:,} ₮")
+        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,category,e.note.strip(),time.time_ns()))
         event(c,"entry_added",key)
     return {"id":key}
 
@@ -214,8 +230,7 @@ PROBLEMS=("verify_before_retry","missed","check_account","media_changed")
 @router.get("/dashboard")
 def dashboard(month:Month):
     """One read-only summary: six months of typed entries, missions waiting for the owner, and posts."""
-    last=int(month[:4])*12+int(month[5:])-1
-    months=[f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
+    months=half_year(month)
     now=int(time.time())
     def marks(values):return ",".join("?" for _ in values)
     with db() as c:
@@ -245,15 +260,18 @@ def dashboard(month:Month):
 def entries(month:Month):
     with db() as c:
         rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
-    totals={"income":{},"expense":{}}
+        growth=[(m,saved(c,m+"-31")) for m in half_year(month)]
+    totals={"income":{},"expense":{},"saving":{},"withdraw":{}}
     for r in rows:
         group=totals[r["kind"]]
         group[r["category"]]=group.get(r["category"],0)+r["amount"]
     def text(n):return str(Decimal(n)/100)
     def ranked(group):return [dict(name=k,amount=text(v)) for k,v in sorted(group.items(),key=lambda x:-x[1])]
-    plus,minus=(sum(totals[k].values()) for k in ("income","expense"))
+    plus,minus,put,took=(sum(totals[k].values()) for k in ("income","expense","saving","withdraw"))
     return dict(month=month,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
                 income=ranked(totals["income"]),expense=ranked(totals["expense"]),
+                savings=dict(month=text(put-took),names=ranked({k:v for k,v in growth[-1][1].items() if v}),
+                             months=[dict(month=m,total=text(sum(left.values()))) for m,left in growth]),
                 items=[dict(r,amount=text(r["amount"])) for r in rows])
 
 @router.post("/entries/{key}/delete")
