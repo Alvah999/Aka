@@ -1,6 +1,6 @@
 """Read-only statement parsing. No database, model or network calls."""
 import csv,io,zipfile,re
-from decimal import Decimal,InvalidOperation
+from decimal import Decimal,InvalidOperation,ROUND_HALF_UP
 from collections import defaultdict
 
 def rows(raw):
@@ -20,9 +20,13 @@ def rows(raw):
 def money(v):
     s=str(v or "").replace("₮","").replace(" ","").replace("\xa0","").strip()
     if not s or s=="-":return Decimal(0)
-    if not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?",s):
+    if not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?",s):
         raise ValueError("Check transaction amounts")
-    return Decimal(s.replace(",",""))
+    # Text such as "1.234" may mean 1234 in some exports. Skip it instead of guessing.
+    if isinstance(v,str) and re.fullmatch(r"[+-]?\d{1,3}\.\d{3}",s):
+        raise ValueError("Ambiguous amount")
+    value=Decimal(s.replace(",",""))
+    return value.quantize(Decimal("0.01"),ROUND_HALF_UP) if value.as_tuple().exponent<-2 else value
 
 def summary(data,date,credit,debit,amount,description):
     if not date or not ((credit and debit and not amount) or (amount and not credit and not debit)):

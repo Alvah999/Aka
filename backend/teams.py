@@ -11,11 +11,11 @@ TEAMS = {
     "business": ("Бизнес санал", "Тэмүүлэн Золбоо Анударь Түшиг Арвижих Шударга Сүлд".split()),
 }
 RULES = {
-    "film": r"видео|бичлэг|кино|\b(video|film|reels?|animation)\b",
+    "film": r"видео|бичлэг|\bкино(?!а\b)|\b(video|film|reels?|animation)\b",
     "identity": r"савлагаа|сав баглаа|нэршил|\b(packaging|naming)\b",
-    "product": r"апп|веб|сайт|программ|\b(app|software|ui|ux|website|web|dashboard)\b",
+    "product": r"\bапп(?!арат)|\bвеб|\bсайт(?!ар)|программ|\b(app|software|ui|ux|website|web|dashboard)\b",
     "campaign": r"кампанит|маркетинг|сошиал|\b(social|marketing|campaign|seo)\b",
-    "business": r"борлуулалт|гэрээ|төсөв|\b(sales|contract|budget|proposal)\b",
+    "business": r"борлуулалт|\bгэрээ(?![ср])|төсөв|\b(sales|contract|budget|proposal)\b",
 }
 
 def route(brief, team):

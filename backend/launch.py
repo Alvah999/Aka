@@ -13,9 +13,12 @@ def main():
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
-    from local_ai import LocalOnly
+    from local_ai import LocalOnly, Unavailable
     if not args.demo:
-        models = LocalOnly().models()
+        try:
+            models = LocalOnly().models()
+        except Unavailable:
+            raise SystemExit("Ollama is not running. Open Ollama, wait a moment, then start again. Choose D for the demo.") from None
         if not models:
             raise SystemExit("Install a local Ollama model first.")
         for i, name in enumerate(models):
@@ -54,14 +57,10 @@ def main():
     def work():
         while not server.started:
             time.sleep(.1)
-        with app.db() as c:
-            c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
         print("Owner token for this session:", token, flush=True)
         if not args.no_browser:
             webbrowser.open("http://127.0.0.1:8000/")
-        while not server.should_exit:
-            if not worker.run_once(provider):
-                time.sleep(.5)
+        worker.loop(provider, lambda: time.sleep(.5), lambda: server.should_exit)
     threading.Thread(target=work,daemon=True).start()
     server.run()
 

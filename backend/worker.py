@@ -62,12 +62,26 @@ def run_once(provider):
         c.execute("UPDATE missions SET status=? WHERE id=? AND status='running'",(status,mid))
         c.execute("INSERT INTO audit(event,mission) VALUES(?,?)",(status,mid))
     return True
+def recover():
+    """Only one worker runs, so a mission still marked running was interrupted."""
+    with db() as c:c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
+
+def loop(provider,idle,stopped=lambda:False):
+    """Keep serving after a temporary database failure instead of dying silently."""
+    interrupted=True
+    while not stopped():
+        try:
+            if interrupted:
+                recover()
+                interrupted=False
+            if not run_once(provider):idle()
+        except Exception as exc:
+            interrupted=True
+            print("Worker retrying after",type(exc).__name__,flush=True)
+            time.sleep(2)
+
 if __name__=="__main__":
     if os.getenv("AKA_EXECUTION_MODE")!="local":raise SystemExit("Local execution disabled")
-    with db() as c:c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
-    provider=LocalOnly()
-    while True:
-        if not run_once(provider):
-            from queue_signal import wait
-            wait()
+    from queue_signal import wait
+    loop(LocalOnly(),wait)
 

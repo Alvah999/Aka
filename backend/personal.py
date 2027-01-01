@@ -168,6 +168,14 @@ def tick(now):
         c.execute("UPDATE social_jobs SET state=?,receipt=? WHERE id=?",(state,receipt,job["id"]))
         event(c,"post_"+state,job["id"])
 
+def recover():
+    """A send interrupted by a shutdown has an unknown result. Ask the owner, never resend."""
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        for row in c.execute("SELECT id FROM social_jobs WHERE state='sending'").fetchall():
+            c.execute("UPDATE social_jobs SET state='verify_before_retry' WHERE id=?",(row["id"],))
+            event(c,"post_verify_before_retry",row["id"])
+
 def scheduler():
     while True:
         try:tick(int(time.time()))

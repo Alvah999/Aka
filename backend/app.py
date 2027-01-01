@@ -1,10 +1,17 @@
 import os, sqlite3, secrets, uuid, hashlib
 from fastapi.responses import Response
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException, Depends
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="AKA OS")
+@asynccontextmanager
+async def lifespan(_):
+    import threading
+    personal.recover()
+    threading.Thread(target=personal.scheduler,daemon=True).start()
+    yield
+
+app = FastAPI(title="AKA OS", lifespan=lifespan)
 from storage import db
 from pathlib import Path
 ROSTER=[
@@ -37,7 +44,8 @@ def init():
 init()
 def auth(authorization: str=Header(default="")):
     token=os.getenv("AKA_OWNER_TOKEN","")
-    if not token or not secrets.compare_digest(authorization,"Bearer "+token):
+    # Headers arrive decoded as latin-1. Compare bytes so that other alphabets are refused, not a crash.
+    if not token or not secrets.compare_digest(authorization.encode("latin-1","replace"),("Bearer "+token).encode("utf-8")):
         raise HTTPException(401,"Нэвтрэх эрхгүй")
 class Brief(BaseModel):
     autonomous: bool=False
@@ -208,8 +216,3 @@ app.include_router(personal.router,prefix="/api/personal",dependencies=[Depends(
 def personal_console():
     from fastapi.responses import FileResponse
     return FileResponse(Path(__file__).with_name("personal.html"),headers={"Cache-Control":"no-store"})
-
-@app.on_event("startup")
-def start_calendar():
-    import threading
-    threading.Thread(target=personal.scheduler,daemon=True).start()

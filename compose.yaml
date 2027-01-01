@@ -26,6 +26,7 @@ services:
     networks: [isolated]
   api:
     build: ./backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,6 +44,7 @@ services:
     networks: [isolated, edge]
   worker:
     build: ./backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy

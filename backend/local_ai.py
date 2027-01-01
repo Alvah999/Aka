@@ -1,6 +1,12 @@
 """Local-only Ollama transport. No cloud credentials or fallback."""
 import json, os, urllib.request
 class Unavailable(Exception): pass
+def is_local(entry):
+    """Ollama lists cloud models next to local ones. They run on remote servers, so refuse them."""
+    name=entry.get("name")
+    if not isinstance(name,str) or ":" not in name:return False
+    tag=name.rsplit(":",1)[1].lower()
+    return tag!="cloud" and not tag.endswith("-cloud") and not entry.get("remote_host") and not entry.get("remote_model")
 class LocalOnly:
     def __init__(self):
         self.url="http://ollama:11434" if os.getenv("AKA_OLLAMA_NETWORK")=="compose" else "http://127.0.0.1:11434"
@@ -12,7 +18,7 @@ class LocalOnly:
                 return json.loads(r.read(2_000_000))
         except (OSError,ValueError) as e: raise Unavailable("Local Ollama unavailable") from e
     def models(self):
-        return [m["name"] for m in self.request("/api/tags").get("models",[]) if isinstance(m.get("name"),str) and not m["name"].endswith("-cloud") and ":" in m["name"]]
+        return [m["name"] for m in self.request("/api/tags").get("models",[]) if is_local(m)]
     def structured(self, instructions, data, schema, tokens):
         model = os.getenv("AKA_LOCAL_MODEL","")
         if not model or model not in self.models():

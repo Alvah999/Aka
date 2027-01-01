@@ -1,5 +1,6 @@
 """Generate silent vertical video from user text and timed lyric lines."""
 import math, os, re, shutil, subprocess, tempfile
+from functools import lru_cache
 from pathlib import Path
 from PIL import Image,ImageDraw,ImageFont
 
@@ -24,13 +25,43 @@ def timeline(kind,text):
         frames.insert(0,(0,""))
     return frames
 
-def font(size):
-    for file in [os.environ.get("AKA_FONT"),"C:/Windows/Fonts/msyh.ttc",
-                 "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc","C:/Windows/Fonts/arial.ttf","DejaVuSans.ttf"]:
-        if file:
-            try:return ImageFont.truetype(file,size)
-            except OSError:pass
-    raise ValueError("Set AKA_FONT to a local font path")
+# Cyrillic fonts come first: the Chinese ones have no glyphs for the Mongolian letters ө and ү.
+FONTS=("C:/Windows/Fonts/segoeui.ttf","C:/Windows/Fonts/arial.ttf","DejaVuSans.ttf",
+       "C:/Windows/Fonts/msyh.ttc","/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")
+
+@lru_cache(maxsize=256)
+def load(file,size):
+    try:return ImageFont.truetype(file,size)
+    except OSError:return None
+
+def fonts(size):
+    found=[f for f in (load(file,size) for file in (os.environ.get("AKA_FONT"),*FONTS) if file) if f]
+    if not found:raise ValueError("Set AKA_FONT to a local font path")
+    return found
+
+@lru_cache(maxsize=4096)
+def covers(f,char):
+    return char.isspace() or bytes(f.getmask(char))!=bytes(f.getmask("\U0010ffff"))
+
+def runs(text,size):
+    """Split text into (font, chunk) so each character uses a font that can draw it."""
+    available=fonts(size)
+    out=[]
+    for char in text:
+        f=out[-1][0] if out and covers(out[-1][0],char) and char.isspace() else next((f for f in available if covers(f,char)),available[0])
+        if out and out[-1][0] is f:out[-1][1]+=char
+        else:out.append([f,char])
+    return out
+
+def width(d,text,size):
+    return sum(d.textlength(chunk,font=f) for f,chunk in runs(text,size))
+
+def write(d,at,text,size,fill):
+    x,y=at
+    base=y+fonts(size)[0].getmetrics()[0]
+    for f,chunk in runs(text,size):
+        d.text((x,base),chunk,font=f,fill=fill,anchor="ls")
+        x+=d.textlength(chunk,font=f)
 
 def card(kind,title,line,i,total):
     ink,bg={"tech":("#6bfedf","#081924"),"lyrics":("#d1b9ff","#191227"),"info":("#4231b9","#f1f0ff")}[kind]
@@ -49,27 +80,25 @@ def card(kind,title,line,i,total):
             d.ellipse((540-r,210-r,540+r,210+r),outline=(52+j,33+j,84+j))
     else:
         for j in range(4):d.rounded_rectangle((58+j*66,278-j*24,106+j*66,344),12,fill=ink)
-    d.text((54,114),f"{kind.upper()}    /    {i+1:02} — {total:02}",font=font(22),fill=ink)
+    write(d,(54,114),f"{kind.upper()}    /    {i+1:02} — {total:02}",22,ink)
     for size in range(32,13,-2):
-        f=font(size)
-        if d.textlength(title,font=f)<600:break
-    if d.textlength(title,font=f)>610:raise ValueError("Shorten title")
-    d.text((54,175),title,font=f,fill=main)
+        if width(d,title,size)<600:break
+    if width(d,title,size)>610:raise ValueError("Shorten title")
+    write(d,(54,175),title,size,main)
     for size in range(58,25,-4):
-        f=font(size)
         lines=[]
         for part in line.split("|"):
             buf=""
             for word in re.findall(r"[\u3400-\u9fff]|[^\s\u3400-\u9fff]+\s*|\s",part.strip()):
-                if d.textlength(buf+word,font=f)>595:
+                if buf and width(d,buf+word,size)>595:
                     lines.append(buf.strip());buf=""
                 buf+=word
             lines.append(buf.strip())
-        if len(lines)*size*1.55<510 and all(d.textlength(s,font=f)<606 for s in lines):break
+        if len(lines)*size*1.55<510 and all(width(d,s,size)<606 for s in lines):break
     else:raise ValueError("Shorten a slide")
     y=685-len(lines)*size*.76
     for j,s in enumerate(lines):
-        d.text((56,y),s,font=f,fill=ink if j==0 else main)
+        write(d,(56,y),s,size,ink if j==0 else main)
         y+=size*1.55
     d.line((56,1060,645,1060),fill="#827a9b",width=3)
     d.line((56,1060,56+589*(i+1)/total,1060),fill=ink,width=6)
