@@ -1,7 +1,7 @@
 name: Command center
 on:
   push:
-    paths: [backend/**, .github/workflows/command.yml]
+    paths: [backend/**, web/**, demo/**, .github/workflows/command.yml]
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,8 @@ jobs:
       - run: pip install -r requirements.txt playwright
       - run: python -m playwright install chromium
       - run: python browser_smoke.py
+      - run: python ../web/test_web.py 390
+      - run: python ../web/test_web.py 820
       - uses: actions/upload-artifact@v4
         if: always()
         with:
