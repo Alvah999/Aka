@@ -123,6 +123,10 @@ with sync_playwright() as p:
   page.click("#summary summary")
   assert page.locator("#summary table tr").count()==7
   with app.db() as c:c.execute("DELETE FROM cash_entries WHERE id LIKE ? OR id LIKE ?",(f"s{w}%",f"x{w}%"))
+  for group in (".tiles",".pair >> nth=0",".pair >> nth=1"):
+   boxes=[b.bounding_box() for b in page.locator("#summary "+group).locator("> .box").all()]
+   assert max(b["width"] for b in boxes)-min(b["width"] for b in boxes)<1,boxes
+   if w>740:assert max(b["height"] for b in boxes)-min(b["height"] for b in boxes)<1,boxes
   page.click("[data-go=finance]")
   page.wait_for_function("document.querySelectorAll('.entry').length==2")
   page.locator("[data-delete]").first.click()
