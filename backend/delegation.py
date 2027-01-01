@@ -3,7 +3,7 @@ import json
 import os
 from local_ai import Unavailable
 from profiles import PROFILES, FORMATS
-from prompts import digest, cut, REVIEWER, AUDIT
+from prompts import digest, cut, LIMIT, REVIEWER, AUDIT
 
 def init_tables(c):
     c.execute("""CREATE TABLE IF NOT EXISTS delegations(
@@ -87,17 +87,21 @@ def collaborate(provider, brief, plan, index, history, drafts, comment=None):
     step = plan[index]
     name = step["agent"]
     recipient = plan[index+1]["agent"] if index+1<len(plan) else "CEO"
-    size = max(150, min(900, (4300-len(brief)) // len(plan)))
+    size = max(150, min(900, (3900-len(brief)) // len(plan)))
     # Revised agents leave several notes. Only the newest one per sender still applies.
     newest = {n["sender"]:n for n in history if n["sender"]!="Тэмүүлэн"}
     role = name+" "+PROFILES[name]["instructions"]+" Хэлбэр: "+FORMATS[name]+(" "+AUDIT if name==REVIEWER else "")
     data = dict(brief=brief,
                 shared_memory=[(n["sender"],n["memory"]) for n in newest.values()],
                 drafts=[(a,digest(t,size)) for a,t in drafts.items() if a!="Тэмүүлэн"],
-                inbox=[n["message"] for n in history if n["recipient"]==name][-3:],
+                inbox=[n["message"] for n in history if n["recipient"]==name][-1:],
                 assignment=step["task"], recipient=recipient, role=role)
     if comment:
-        data.update(revision_request=comment, current_draft=cut(drafts.get(name,""),900))
+        # A rewrite needs the request and the current draft more than the team notes.
+        del data["shared_memory"], data["inbox"]
+        data.update(revision_request=comment, current_draft="")
+        room = LIMIT - 900 - len(json.dumps(data,ensure_ascii=False))
+        data["current_draft"] = cut(drafts.get(name,""), max(300, min(1600, room)))
     draft_limit, note_limit = (360, 96) if compact() else (1600, 320)
     response = provider.structured(
         "Use the language of the original brief. Write a short original draft, one sentence for the next agent "

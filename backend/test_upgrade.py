@@ -123,6 +123,20 @@ class Workflow(Base):
             # Everything before the newest draft repeats exactly, so Ollama can reuse it.
             shared=model.prompts[6].split("\n\nСүүлийн ноорог")[0]
             self.assertTrue(model.prompts[7].startswith(shared))
+    def test_delegated_prompts_are_bounded(self):
+        import delegation
+        sizes=[]
+        class Team:
+            def structured(self,instructions,data,schema,tokens):
+                sizes.append(len(instructions)+len(json.dumps(data,ensure_ascii=False)))
+                return dict(draft="d",message="m",memory="n")
+        names=["Сондор","Мишээл","Саруул","Анир","Сүлд"]
+        plan=[dict(agent=n,task="т"*300) for n in names]
+        history=[dict(sender=n,recipient="Сүлд",message="м"*320,memory="ж"*320) for n in names]
+        for brief in ("б"*100,"б"*4000):
+            for comment in (None,"к"*1000):
+                delegation.collaborate(Team(),brief,plan,4,history,{n:"н о"*600 for n in names},comment)
+        self.assertLessEqual(max(sizes),prompts.LIMIT,sizes)
     def test_attempt_limit_grows_only_with_owner_changes(self):
         mid=self.mission(quick=True)
         self.finish(mid,Model())
