@@ -1,11 +1,21 @@
 # Status
-Branch fix/review-hardening, 2027-01-01, based on main 1b09c30 with pull request 7 and the import tests and PostgreSQL CI idea from pull request 3.
+Main `adf0b32`, 2027-01-01. Pull request 7 is merged. The Compose API localhost publish and personal schema lock are on main. Pull requests 1, 2 and 3 remain open. Pull request 1 describes an older prototype and must not be merged. Pull request 3 is dirty against current main.
 
-Checked on Windows with Python 3.15: unit tests on SQLite, the browser test at desktop and phone width, the demo launcher, and the frontend build. Model replies in these checks are scripted.
+Checked in this workspace on Linux with Python 3.12:
+- Backend unit tests on SQLite: 54 ran, 52 passed, 2 skipped without PostgreSQL.
+- `python -m compileall` passed.
+- Command-center browser test passed at desktop and phone width.
+- Web app tests passed at 390 and 820.
+- Finance app tests passed at 390 and 820 after isolating the service-worker update check.
+- Publisher test passed at 390.
+- Demo build passed.
+- Frontend `npm run build` passed with 0 known vulnerabilities.
 
-Not checked on that computer, because Docker, PostgreSQL and Ollama are not installed there:
-- PostgreSQL tests and import, and the Compose stack. CI has jobs for both; they run after a push.
+GitHub CI on `adf0b32` passed: backend, frontend, PostgreSQL and Compose. The command-center workflow on that commit failed in `finance/test_finance.py` at width 390, because the new-version check rewrote the shared site while the original finance page was still open. Live integration did not run on `adf0b32`; that workflow watches backend, Compose and its own file. The last live integration on main was `9b96f65` and passed.
+
+Not re-checked here:
+- Docker, PostgreSQL and Ollama are not installed in this workspace, so Compose and SQLite import were not run locally. CI on `adf0b32` already ran those jobs.
 - Real model speed and Mongolian writing quality. Use backend/benchmark.py.
-- Real Gmail, YouTube, TikTok and bank accounts.
+- Real Gmail, YouTube, TikTok, Buffer and bank accounts.
 
-MFA, row-level security, worker leases, client isolation and production hosting remain incomplete. Do not use with real confidential client data or expose publicly. Single local worker only. Pull request 1 describes an older prototype and must not be merged.
+MFA, row-level security, worker leases, client isolation and production hosting remain incomplete. Do not use with real confidential client data or expose publicly. Single local worker only.

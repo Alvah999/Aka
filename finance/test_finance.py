@@ -69,10 +69,18 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
         file = Path(tmp)/"backup.json"; got.value.save_as(file); saved = json.loads(file.read_text(encoding="utf-8")); assert len(saved["entries"]) == 7 and saved["types"], saved
         server = serve(); phone.set_offline(False)
         # A new version shows itself in an app that is already open, and the entries stay.
-        late = device(); stale = open_page(late); stale.evaluate("navigator.serviceWorker.ready.then(()=>1)"); spend(stale, "77"); rows(stale, 1); stale.reload(); rows(stale, 1); before = {n: (site/n).read_bytes() for n in ("sw.js", "index.html")}
-        name = before["sw.js"].split(b"CACHE='")[1].split(b"'")[0]; (site/"index.html").write_bytes(before["index.html"].replace(b"</main>", b'<p id="fresh">2</p></main>')); (site/"sw.js").write_bytes(before["sw.js"].replace(name, b"aka-finance-next"))
-        stale.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); expect(stale.locator("#fresh")).to_be_visible(timeout=15000); rows(stale, 1); late.close()
-        for n, b in before.items(): (site/n).write_bytes(b)
+        # Use a separate copy of the site so this check cannot reload the page used later.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0)); update_port = s.getsockname()[1]
+        update_site = Path(tmp)/"update-site"; build(update_site)
+        update_server = subprocess.Popen(["node", str(HERE/"test_server.mjs"), str(update_site), str(Path(tmp)/"update-store.json"), str(update_port)], stdout=subprocess.PIPE, text=True); assert update_server.stdout.readline().strip() == "ready"
+        try:
+            late = browser.new_context(viewport=dict(width=WIDTH, height=900)); stale = late.new_page(); stale.set_default_timeout(15000); stale.goto(f"http://127.0.0.1:{update_port}/"); expect(stale.locator("#net")).to_be_visible()
+            stale.evaluate("navigator.serviceWorker.ready.then(()=>1)"); spend(stale, "77"); rows(stale, 1); stale.reload(); rows(stale, 1); before = {n: (update_site/n).read_bytes() for n in ("sw.js", "index.html")}
+            name = before["sw.js"].split(b"CACHE='")[1].split(b"'")[0]; (update_site/"index.html").write_bytes(before["index.html"].replace(b"</main>", b'<p id="fresh">2</p></main>')); (update_site/"sw.js").write_bytes(before["sw.js"].replace(name, b"aka-finance-next"))
+            stale.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); expect(stale.locator("#fresh")).to_be_visible(timeout=15000); rows(stale, 1); late.close()
+        finally:
+            stop(update_server)
         # Backups still work, once. A backup from AKA OS works too.
         old = Path(tmp)/"AKA-old.json"; day = saved["entries"][0]["day"]
         extra = device(); spare = open_page(extra); rows(spare, 0)
