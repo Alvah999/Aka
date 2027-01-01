@@ -48,9 +48,9 @@ function command(q){
 }
 const sum=(list,key)=>{const g={};for(const e of list)g[e[key]]=(g[e[key]]||0)+e.amount;return Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([name,amount])=>({name,amount:String(amount)}))}
 const total=list=>list.reduce((n,e)=>n+e.amount,0),of=(m,k)=>s.entries.filter(e=>e.day.startsWith(m)&&e.kind===k)
-const saved=day=>{const g={};for(const e of s.entries)if(['saving','withdraw'].includes(e.kind)&&e.day<=day)g[e.category]=(g[e.category]||0)+(e.kind==='saving'?e.amount:-e.amount);return g}
+const saved=day=>s.entries.reduce((n,e)=>e.day>day?n:e.kind==='saving'?n+e.amount:e.kind==='withdraw'?n-e.amount:n,0)
 const halfYear=m=>{const [y,n]=m.split('-').map(Number);return [5,4,3,2,1,0].map(b=>{const t=y*12+n-1-b;return Math.floor(t/12)+'-'+pad(t%12+1)})}
-const savings=m=>({month:String(total(of(m,'saving'))-total(of(m,'withdraw'))),names:Object.entries(saved(m+'-31')).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).map(([name,n])=>({name,amount:String(n)})),months:halfYear(m).map(k=>({month:k,total:String(Object.values(saved(k+'-31')).reduce((a,b)=>a+b,0))}))})
+const savings=m=>({month:String(total(of(m,'saving'))-total(of(m,'withdraw'))),total:String(saved(m+'-31')),months:halfYear(m).map(k=>({month:k,total:String(saved(k+'-31'))}))})
 function dashboard(m){
  const months=halfYear(m),c=sum(of(m,'expense'),'category'),has=(...x)=>s.missions.filter(m=>x.includes(m.status))
  const rest=c.slice(5).reduce((n,x)=>n+Number(x.amount),0),waiting=has('approval','creative_approval','review','blocked','failed','paused')
@@ -60,7 +60,7 @@ function personal(path,q,body){
  if(path==='overview')return {live:false,stopped:s.stopped,jobs:s.jobs.map(j=>({week:'demo',digest:'',caption:'',...j}))}
  if(path==='dashboard')return dashboard(q.get('month'))
  if(path==='entries'&&!body){const m=q.get('month'),plus=of(m,'income'),minus=of(m,'expense');return {month:m,types:s.types||[],savings:savings(m),incoming:String(total(plus)),outgoing:String(total(minus)),net:String(total(plus)-total(minus)),income:sum(plus,'category'),expense:sum(minus,'category'),items:s.entries.filter(e=>e.day.startsWith(m)).sort((a,b)=>b.day.localeCompare(a.day)).map(e=>({...e,amount:String(e.amount)}))}}
- if(path==='entries'){const amount=Number(String(body.amount).replace(/[,\s₮]/g,''));if(!(amount>0))fail('Дүнгээ шалгана уу',422);if(body.kind==='withdraw'&&amount>(saved(body.day)[body.category.trim()||'Бусад']||0))fail('Хуримтлалд хүрэлцэхгүй байна',422);const id='e'+ ++s.n;s.entries.unshift({id,day:body.day,kind:body.kind,amount,category:body.category.trim()||'Бусад',note:body.note.trim()});return {id}}
+ if(path==='entries'){const amount=Number(String(body.amount).replace(/[,\s₮]/g,''));if(!(amount>0))fail('Дүнгээ шалгана уу',422);if(body.kind==='withdraw'&&amount>saved(body.day))fail('Хуримтлалд хүрэлцэхгүй байна',422);const id='e'+ ++s.n;s.entries.unshift({id,day:body.day,kind:body.kind,amount,category:body.category.trim()||'Бусад',note:body.note.trim()});return {id}}
  if(path==='types'){s.types=(s.types||[]).filter(t=>t.kind!==body.kind||t.name!==body.name).concat({kind:body.kind,name:body.name.trim(),hidden:body.hidden});return {ok:true}}
  const gone=path.match(/^entries\/(.+)\/delete$/);if(gone){s.entries=s.entries.filter(e=>e.id!==gone[1]);return {ok:true}}
  fail('Демо хувилбарт энэ үйлдэл ажиллахгүй. Жинхэнэ AKA OS таны компьютер дээр ажиллана.')

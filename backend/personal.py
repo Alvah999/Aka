@@ -198,11 +198,9 @@ class Entry(BaseModel):
     note:str=Field(default="",max_length=200)
 
 def saved(c,day):
-    """Savings left under each name at the end of a day. Savings are neither income nor spending."""
-    left={}
-    for r in c.execute("SELECT category,kind,SUM(amount) AS total FROM cash_entries WHERE kind IN ('saving','withdraw') AND day<=? GROUP BY category,kind",(day,)):
-        left[r["category"]]=left.get(r["category"],0)+(1 if r["kind"]=="saving" else -1)*int(r["total"])
-    return left
+    """All savings left at the end of a day. Savings are kept apart from income and spending."""
+    sums={r["kind"]:int(r["total"]) for r in c.execute("SELECT kind,SUM(amount) AS total FROM cash_entries WHERE kind IN ('saving','withdraw') AND day<=? GROUP BY kind",(day,))}
+    return sums.get("saving",0)-sums.get("withdraw",0)
 
 def half_year(month):
     last=int(month[:4])*12+int(month[5:])-1
@@ -218,8 +216,8 @@ def add_entry(e:Entry):
     with db() as c:
         if e.kind=="withdraw":
             # Money can only come out of savings that were there on that day and are still there.
-            have=min(saved(c,day).get(category,0) for day in (e.day.isoformat(),"9999-12-31"))
-            if amount>have:raise HTTPException(422,f"«{category}» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл {Decimal(max(have,0))/100:,} ₮")
+            have=min(saved(c,day) for day in (e.day.isoformat(),"9999-12-31"))
+            if amount>have:raise HTTPException(422,f"Хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл {Decimal(max(have,0))/100:,} ₮")
         c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,category,e.note.strip(),time.time_ns()))
         c.execute("UPDATE entry_types SET hidden=0 WHERE kind=? AND name=?",(e.kind,category)) # Using a type again brings it back.
         event(c,"entry_added",key)
@@ -288,8 +286,7 @@ def entries(month:Month):
     plus,minus,put,took=(sum(totals[k].values()) for k in ("income","expense","saving","withdraw"))
     return dict(month=month,types=types,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
                 income=ranked(totals["income"]),expense=ranked(totals["expense"]),
-                savings=dict(month=text(put-took),names=ranked({k:v for k,v in growth[-1][1].items() if v}),
-                             months=[dict(month=m,total=text(sum(left.values()))) for m,left in growth]),
+                savings=dict(month=text(put-took),total=text(growth[-1][1]),months=[dict(month=m,total=text(n)) for m,n in growth]),
                 items=[dict(r,amount=text(r["amount"])) for r in rows])
 
 @router.post("/entries/{key}/delete")

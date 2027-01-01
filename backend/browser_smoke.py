@@ -187,21 +187,25 @@ with sync_playwright() as p:
   page.click("#removeType");assert page.is_visible("#chips [data-category=Тээвэр]")
   # A new type is a button at once and stays.
   page.click("#addType");page.fill("#newType","Кофе");page.press("#newType","Enter");page.wait_for_selector("#chips [data-category=Кофе]")
-  # Savings are a type: in under expenses, out under income, never more than is there.
-  def save(kind,amount):
-   page.click(f"[data-kind={kind}]");page.fill("#entryAmount",amount);page.click("#chips [data-save]")
-  spent=page.inner_text("#ledger .tiles > .box:last-child b")
-  save("expense","300,000");page.wait_for_selector("#undo:has-text('300,000')")
-  save("income","400,000");page.wait_for_selector("#error:has-text('300,000')")
-  save("income","100,000");page.wait_for_selector("#undo:has-text('Хуримтлалаас')")
-  assert page.inner_text("#ledger .tiles > .box:last-child b")==spent
+  # Savings have their own tab. They never change income, spending or what is left.
+  tiles,entries=page.inner_text("#ledger .tiles"),page.locator(".entry").count()
+  page.click("[data-view=save]");assert not page.is_visible("#entry")
+  def save(way,amount):page.fill("#saveAmount",amount);page.click(f"[data-save={way}]")
+  save("saving","300,000");page.wait_for_selector("#undo:has-text('300,000')")
+  save("withdraw","400,000");page.wait_for_selector("#error:has-text('300,000')")
+  save("withdraw","100,000");page.wait_for_selector("#undo:has-text('Авсан')")
+  assert page.locator(".entry").count()==2
   assert "200" in page.inner_text("#savedTotal")
   assert page.locator("#growth .slot").count()==6
   page.hover("#growth .slot >> nth=5");assert "Хуримтлал" in page.inner_text("#growth .tip")
   page.screenshot(path='AKA-savings-'+str(w)+'.png',full_page=True)
+  page.click("[data-view=money]");page.wait_for_selector("#pace svg")
+  assert page.inner_text("#ledger .tiles")==tiles and page.locator(".entry").count()==entries
+  page.click("[data-view=save]")
   for left in (1,0):
-   page.locator(".entry:has-text('Хуримтлал') [data-delete]").first.click()
-   page.wait_for_function(f"[...document.querySelectorAll('.entry')].filter(e=>e.textContent.includes('Хуримтлал')).length=={left}")
+   page.locator("[data-delete]").first.click()
+   page.wait_for_function(f"document.querySelectorAll('.entry').length=={left}")
+  page.click("[data-view=money]")
   page.click("[data-tab=summary]")
   page.wait_for_selector("#sumChart .slot")
   assert page.locator("#sumChart .slot").count()==6

@@ -189,8 +189,8 @@ const today=()=>new Date(Date.now()+288e5).toISOString().slice(0,10),text=n=>Str
 const sum=rows=>rows.reduce((n,e)=>n+e.amount,0)
 const of=(month,kind)=>[...entries.values()].filter(e=>e.day.startsWith(month)&&e.kind===kind)
 function group(rows){const g=new Map();for(const e of rows)g.set(e.category,(g.get(e.category)||0)+e.amount);return [...g].sort((a,b)=>b[1]-a[1]).map(([name,amount])=>({name,amount:text(amount)}))}
-// Savings left under each name at the end of a day. They are neither income nor spending.
-function saved(day){const g=new Map();for(const e of entries.values())if(['saving','withdraw'].includes(e.kind)&&e.day<=day)g.set(e.category,(g.get(e.category)||0)+(e.kind==='saving'?e.amount:-e.amount));return g}
+// All savings left at the end of a day. They are kept apart from income and spending.
+const saved=day=>[...entries.values()].reduce((n,e)=>e.day>day?n:e.kind==='saving'?n+e.amount:e.kind==='withdraw'?n-e.amount:n,0)
 const halfYear=month=>{const last=Number(month.slice(0,4))*12+Number(month.slice(5))-1;return [5,4,3,2,1,0].map(b=>Math.floor((last-b)/12)+'-'+pad((last-b)%12+1))}
 function dashboard(month){
  const months=halfYear(month)
@@ -215,8 +215,8 @@ async function addEntry(b){
  if(!/^[12]\d{3}-\d\d-\d\d$/.test(b.day)||!['income','expense','saving','withdraw'].includes(b.kind))fail('Огноогоо шалгана уу',422)
  const key=id(),e={day:b.day,kind:b.kind,amount,category:b.category.trim().slice(0,40)||'Бусад',note:b.note.trim().slice(0,200),created:Date.now()}
  if(e.kind==='withdraw'){
-  const have=Math.min(...[e.day,'9999-12-31'].map(d=>saved(d).get(e.category)||0))
-  if(amount>have)fail('«'+e.category+'» хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл '+(Math.max(have,0)/100).toLocaleString('en-US')+' ₮',422)
+  const have=Math.min(...[e.day,'9999-12-31'].map(saved))
+  if(amount>have)fail('Хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл '+(Math.max(have,0)/100).toLocaleString('en-US')+' ₮',422)
  }
  await write(()=>list('entries').doc(key).set(e));entries.set(key,e);if(types.some(t=>t.hidden&&t.kind===e.kind&&t.name===e.category))await chooseType({kind:e.kind,name:e.category,hidden:false});return {id:key}
 }
@@ -231,8 +231,7 @@ async function personal(path,q,b){
  if(path==='entries'&&b)return addEntry(b)
  if(path==='entries'){
   const month=q.get('month'),plus=of(month,'income'),minus=of(month,'expense')
-  const left=[...saved(month+'-31')].filter(([,n])=>n).sort((a,b)=>b[1]-a[1]).map(([name,n])=>({name,amount:text(n)}))
-  const savings={month:text(sum(of(month,'saving'))-sum(of(month,'withdraw'))),names:left,months:halfYear(month).map(m=>({month:m,total:text([...saved(m+'-31').values()].reduce((a,b)=>a+b,0))}))}
+  const savings={month:text(sum(of(month,'saving'))-sum(of(month,'withdraw'))),total:text(saved(month+'-31')),months:halfYear(month).map(m=>({month:m,total:text(saved(m+'-31'))}))}
   return {month,types,savings,incoming:text(sum(plus)),outgoing:text(sum(minus)),net:text(sum(plus)-sum(minus)),income:group(plus),expense:group(minus),
    items:[...entries].filter(([,e])=>e.day.startsWith(month)).sort(([,x],[,y])=>y.day.localeCompare(x.day)||y.created-x.created).map(([id,e])=>({id,...e,amount:text(e.amount)}))}
  }

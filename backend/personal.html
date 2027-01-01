@@ -32,10 +32,15 @@
 <section id="calendar" hidden><div class="title"><h1>Нийтлэх хуваарь</h1><p>Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p><button id="refresh" style="margin-top:12px">Шинэчлэх</button></div>
 <div id="weeks"></div></section>
 <section id="finance" hidden><h1>Санхүү</h1>
+<div class="views" role="group" aria-label="Хэсэг"><button type="button" data-view="money">Орлого, зарлага</button><button type="button" data-view="save">Хуримтлал</button></div>
 <form class="box quick" id="entry"><div class="switch" role="group" aria-label="Төрөл"><button type="button" data-kind="expense">Зарлага</button><button type="button" data-kind="income">Орлого</button></div><input type="hidden" id="entryKind" value="expense">
 <div class="sum"><input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="0" aria-label="Дүн, төгрөгөөр"><span>₮</span></div>
 <div class="chips" id="chips" role="group" aria-label="Төрөл дарахад хадгална"></div>
 <details id="more"><summary>Огноо, тайлбар</summary><div class="row"><label>Огноо<input id="entryDay" type="date" required></label><label>Тайлбар<input id="entryNote" maxlength="200"></label></div></details></form>
+<form class="box quick" id="saver" hidden><small class="muted">Нийт хуримтлал</small><b class="big" id="savedTotal">0 ₮</b>
+<div class="sum"><input id="saveAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="0" aria-label="Хуримтлалын дүн, төгрөгөөр"><span>₮</span></div>
+<div class="chips"><button type="button" class="save" data-save="saving"><i aria-hidden="true">+</i>Нэмэх</button><button type="button" class="take" data-save="withdraw"><i aria-hidden="true">−</i>Авах</button></div>
+<details><summary>Огноо, тайлбар</summary><div class="row"><label>Огноо<input id="saveDay" type="date" required></label><label>Тайлбар<input id="saveNote" maxlength="200"></label></div></details></form>
 <div id="undo" role="status"></div>
 <div class="row center month"><button id="prevMonth" aria-label="Өмнөх сар">‹</button><input type="month" id="month" aria-label="Сар"><button id="nextMonth" aria-label="Дараагийн сар">›</button></div>
 <div id="ledger"></div>
@@ -120,50 +125,61 @@ function display(){
 const tugrik=n=>Number(n).toLocaleString('mn-MN')+' ₮'
 const KINDS={expense:['Хүнс','Тээвэр','Өөрийгөө арчлах'],income:['Цалин']},SAVE='Хуримтлал',OTHER='Бусад'
 const shiftMonth=(m,by)=>{const n=Number(m.slice(0,4))*12+Number(m.slice(5))-1+by;return Math.floor(n/12)+'-'+String(n%12+1).padStart(2,'0')}
-let mode='',book=null,only='',of='expense',full=false,turn=0
-// One tap on a type saves. Savings are a type of their own: under Зарлага money goes in, under Орлого it comes back out.
-// They count as neither income nor spending.
+let view='money',mode='',book=null,only='',full=false,turn=0
+// One tap on a type saves.
 function chips(){
- const kind=$('entryKind').value,out=kind==='income',types=(book?.now.types||[]).filter(t=>t.kind===kind),gone=new Set(types.filter(t=>t.hidden).map(t=>t.name))
+ const kind=$('entryKind').value,types=(book?.now.types||[]).filter(t=>t.kind===kind),gone=new Set(types.filter(t=>t.hidden).map(t=>t.name))
  const used=book?[...book.now.items,...book.before.items].filter(i=>i.kind===kind).map(i=>i.category):[]
  const names=[...new Set([...KINDS[kind],...types.filter(t=>!t.hidden).map(t=>t.name),...used])].filter(c=>c!==OTHER&&!gone.has(c))
- const have=(book?.now.savings.names||[]).filter(c=>Number(c.amount)>0).map(c=>c.name),pots=out?have:[...new Set([SAVE,...have])]
- const chip=(c,save)=>'<button type="button"'+(save?' class="save" data-save':' data-category')+'="'+esc(c)+'">'+esc(save&&out?(c===SAVE?'Хуримтлалаас':c+' · авах'):c)+'</button>'
+ const chip=c=>'<button type="button" data-category="'+esc(c)+'">'+esc(c)+'</button>'
  const mini=(id,sign,label,on)=>'<button type="button" class="mini'+(on?' on':'')+'" id="'+id+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+!!on+'">'+sign+'</button>'
  $('chips').classList.toggle('editing',mode==='delete')
  $('chips').innerHTML=mode==='delete'?names.map(c=>'<button type="button" data-hide="'+esc(c)+'" aria-label="Устгах: '+esc(c)+'">'+esc(c)+'<i aria-hidden="true">×</i></button>').join('')+mini('removeType','✓','Болсон',true):
-  names.map(c=>chip(c)).join('')+chip(OTHER)+pots.map(c=>chip(c,true)).join('')+
+  [...names,OTHER].map(chip).join('')+
   '<span class="minis">'+(mode==='add'?'<span class="new"><input id="newType" maxlength="40" placeholder="Шинэ төрөл" aria-label="Шинэ төрлийн нэр" autocomplete="off" enterkeyhint="done">'+mini('saveType','✓','Төрөл нэмэх',true)+'</span>':mini('addType','+','Төрөл нэмэх'))+(names.length?mini('removeType','−','Төрөл устгах'):'')+'</span>'
  $('entry').querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.kind===kind))
 }
 chips()
-$('entryDay').value=ub(Date.now()/1000).slice(0,10);$('month').value=$('sumMonth').value=$('entryDay').value.slice(0,7)
-$('entryAmount').oninput=e=>{const i=e.target;if(i.selectionStart!==i.value.length)return;const [whole,...rest]=i.value.replace(/[^\d.]/g,'').split('.');i.value=whole.replace(/\B(?=(\d{3})+$)/g,',')+(rest.length?'.'+rest.join('').slice(0,2):'')}
+$('entryDay').value=$('saveDay').value=ub(Date.now()/1000).slice(0,10);$('month').value=$('sumMonth').value=$('entryDay').value.slice(0,7)
+$('entryAmount').oninput=$('saveAmount').oninput=e=>{const i=e.target;if(i.selectionStart!==i.value.length)return;const [whole,...rest]=i.value.replace(/[^\d.]/g,'').split('.');i.value=whole.replace(/\B(?=(\d{3})+$)/g,',')+(rest.length?'.'+rest.join('').slice(0,2):'')}
 async function loadEntries(){
  const m=$('month').value,mine=++turn;if(!m)return
  const [now,before,year]=await Promise.all([api('entries?month='+m),api('entries?month='+shiftMonth(m,-1)),api('dashboard?month='+m)])
  if(mine!==turn)return
  book={now,before,months:year.months.map(x=>({month:x.month,income:Number(x.income),expense:Number(x.expense)}))};only='';full=false;chips();showBook(m)
 }
+function showView(){
+ $('entry').hidden=view!=='money';$('saver').hidden=view!=='save'
+ $('finance').querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
+}
+showView()
+$('finance').querySelector('.views').onclick=e=>{const b=e.target.closest('[data-view]');if(!b||b.dataset.view===view)return;view=b.dataset.view;only='';full=false;$('undo').innerHTML='';showView();if(book)showBook($('month').value)}
+function showSavings(){
+ const s=book.now.savings,moved=Number(s.month),rows=s.months.map(x=>({month:x.month,saving:Number(x.total)}))
+ if(!rows.some(r=>r.saving)&&!book.now.items.some(isSaving)){$('ledger').innerHTML='<p class="muted empty">Дүнгээ бичээд «Нэмэх» дарахад өсөлт нь энд гарна.</p>';return}
+ $('ledger').innerHTML='<div class="box"><h3>Хуримтлалын өсөлт</h3><p class="muted center">'+(moved?'Энэ сард '+(moved>0?'+':'−')+compact(Math.abs(moved))+' ₮':'Энэ сард өөрчлөлтгүй')+'</p><div class="chart" id="growth"></div></div><div class="box" id="items"></div>'
+ drawMonths(rows,$('growth'),[['saving','Хуримтлал','#12876a']]);showItems()
+}
 function showBook(m){
- const r=book.now,plus=Number(r.incoming),minus=Number(r.outgoing),moved=Number(r.savings.month),net=Number(r.net)-moved,put=r.savings.names.reduce((n,c)=>n+Number(c.amount),0)
+ $('savedTotal').textContent=tugrik(book.now.savings.total)
+ if(view==='save')return showSavings()
+ const r=book.now,plus=Number(r.incoming),minus=Number(r.outgoing),net=Number(r.net)
  const tile=(name,value,note,id)=>'<div class="box">'+name+'<b'+(id?' id="'+id+'"':'')+' title="'+tugrik(value)+'">'+(value<0?'−':'')+compact(Math.abs(value))+' ₮</b><small>'+(note||'&nbsp;')+'</small></div>'
- const tiles='<div class="tiles">'+tile('Орлого',plus,change(plus,Number(book.before.incoming)))+tile('Үлдэгдэл',net,moved?(moved>0?'Хуримтлалд ':'Хуримтлалаас ')+compact(Math.abs(moved))+' ₮':plus&&net>0?'Орлогын '+Math.round(net/plus*100)+'% үлдсэн':'','net')+tile('Зарлага',minus,change(minus,Number(book.before.outgoing)))+'</div>'
- const saving=r.savings.names.length||r.savings.months.some(x=>Number(x.total)),money=book.months.some(x=>x.income||x.expense)
- if(!money&&!saving){$('ledger').innerHTML=tiles+'<p class="muted empty">Дүнгээ бичээд төрлөө дарахад график энд гарна.</p>';return}
+ const tiles='<div class="tiles">'+tile('Орлого',plus,change(plus,Number(book.before.incoming)))+tile('Үлдэгдэл',net,plus&&net>0?'Орлогын '+Math.round(net/plus*100)+'% үлдсэн':'','net')+tile('Зарлага',minus,change(minus,Number(book.before.outgoing)))+'</div>'
+ if(!book.months.some(x=>x.income||x.expense)){$('ledger').innerHTML=tiles+'<p class="muted empty">Дүнгээ бичээд төрлөө дарахад график энд гарна.</p>';return}
  const shown=r.expense.slice(0,7),rest=r.expense.slice(7).reduce((n,c)=>n+Number(c.amount),0),top=Number(shown[0]?.amount)||1
- const bar=(name,n,pick,kind='expense',all=minus,most=top)=>'<button class="bar" '+(pick?'data-only="'+esc(name)+'" data-of="'+kind+'"':'disabled')+'><div><span>'+esc(name)+'</span><span>'+compact(n)+' ₮ · '+Math.round(n/all*100)+'%</span></div><span class="fill '+kind+'" style="width:'+Math.max(0,Math.min(100,100*n/most))+'%"></span></button>'
- $('ledger').innerHTML=tiles+(saving?'<div class="'+(r.savings.names.length>1?'pair':'one')+'" id="savings"><div class="box"><h3>Хуримтлал</h3><b class="big" id="savedTotal">'+tugrik(put)+'</b><p class="muted center">'+(moved?'Энэ сард '+(moved>0?'+':'−')+compact(Math.abs(moved))+' ₮':'Орлого, зарлагад тооцохгүй')+'</p>'+(r.savings.names.length>1?'<div class="fill-height bars">':'')+(r.savings.names.length>1?r.savings.names:[]).map(c=>bar(c.name,Number(c.amount),true,'saving',put,Number(r.savings.names[0].amount))).join('')+(r.savings.names.length>1?'</div></div><div class="box"><h3>Хуримтлалын өсөлт</h3><div class="fill-height">':'')+'<div class="chart" id="growth"></div>'+(r.savings.names.length>1?'</div>':'')+'</div></div>':'')+(money?'<div class="box"><h3 id="paceTitle"></h3><div class="legend"><small><span class="key expense"></span>Энэ сар</small><small id="past"><span class="key before"></span>Өмнөх сар</small></div><div class="chart" id="pace"></div></div>'+
+ const bar=(name,n,pick)=>'<button class="bar" '+(pick?'data-only="'+esc(name)+'"':'disabled')+'><div><span>'+esc(name)+'</span><span>'+compact(n)+' ₮ · '+Math.round(n/minus*100)+'%</span></div><span class="fill expense" style="width:'+Math.min(100,100*n/top)+'%"></span></button>'
+ $('ledger').innerHTML=tiles+'<div class="box"><h3 id="paceTitle"></h3><div class="legend"><small><span class="key expense"></span>Энэ сар</small><small id="past"><span class="key before"></span>Өмнөх сар</small></div><div class="chart" id="pace"></div></div>'+
  '<div class="pair"><div class="box"><h3>Юунд зарцуулсан бэ</h3><div class="fill-height bars">'+(shown.map(c=>bar(c.name,Number(c.amount),true)).join('')+(rest?bar('Бусад ангилал',rest):'')||'<p class="muted empty">Зарлага алга</p>')+'</div></div>'+
- '<div class="box"><h3>Сүүлийн 6 сар</h3><div class="fill-height"><div class="legend"><small><span class="key income"></span>Орлого</small><small><span class="key expense"></span>Зарлага</small></div><div class="chart" id="half"></div></div></div></div>':'')+'<div class="box" id="items"></div>'
- if(money){drawPace(m);drawMonths(book.months,$('half'))}
- if(saving)drawMonths(r.savings.months.map(x=>({month:x.month,saving:Number(x.total)})),$('growth'),[['saving','Хуримтлал','#12876a']])
+ '<div class="box"><h3>Сүүлийн 6 сар</h3><div class="fill-height"><div class="legend"><small><span class="key income"></span>Орлого</small><small><span class="key expense"></span>Зарлага</small></div><div class="chart" id="half"></div></div></div></div><div class="box" id="items"></div>'
+ drawPace(m);drawMonths(book.months,$('half'))
  showItems()
 }
+const isSaving=i=>i.kind==='saving'||i.kind==='withdraw'
 function showItems(){
- const all=book.now.items.filter(i=>!only||(i.category===only&&(of==='expense'?i.kind==='expense':['saving','withdraw'].includes(i.kind)))),list=full||only?all:all.slice(0,6)
- $('ledger').querySelectorAll('[data-only]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.only===only&&b.dataset.of===of))
- $('items').innerHTML='<h3>'+(only?esc(only)+' <button type="button" class="link" data-only="">× Бүгд</button>':'Бичилт')+'</h3>'+(list.map(i=>'<div class="item entry"><span><small>'+Number(i.day.slice(8))+'</small> '+esc(words(i.kind,i.category))+(i.note?' <small>'+esc(i.note)+'</small>':'')+'</span><span><b'+(sign(i.kind)?'':' class="kept"')+'>'+sign(i.kind)+tugrik(i.amount)+'</b><button type="button" class="remove" data-delete="'+esc(i.id)+'" aria-label="Устгах">×</button></span></div>').join('')||'<p class="muted empty">Энэ сард бичилт алга</p>')+(list.length<all.length?'<button type="button" class="link" data-all>Бүгдийг харах · '+all.length+'</button>':'')
+ const all=book.now.items.filter(i=>isSaving(i)===(view==='save')&&(!only||(i.category===only&&i.kind==='expense'))),list=full||only?all:all.slice(0,6)
+ $('ledger').querySelectorAll('[data-only]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.only===only))
+ $('items').innerHTML='<h3>'+(only?esc(only)+' <button type="button" class="link" data-only="">× Бүгд</button>':'Бичилт')+'</h3>'+(list.map(i=>'<div class="item entry"><span><small>'+Number(i.day.slice(8))+'</small> '+esc(words(i.kind,i.category))+(i.note?' <small>'+esc(i.note)+'</small>':'')+'</span><span><b'+(i.kind==='saving'?' class="kept"':'')+'>'+sign(i.kind)+tugrik(i.amount)+'</b><button type="button" class="remove" data-delete="'+esc(i.id)+'" aria-label="Устгах">×</button></span></div>').join('')||'<p class="muted empty">Энэ сард бичилт алга</p>')+(list.length<all.length?'<button type="button" class="link" data-all>Бүгдийг харах · '+all.length+'</button>':'')
 }
 // Spending added up day by day, against the month before.
 function drawPace(m){
@@ -191,19 +207,22 @@ function told(text,undo){
  $('undo').lastChild.onclick=()=>run(async()=>{$('undo').innerHTML='';await undo();await loadEntries()})
 }
 const addEntry=(kind,amount,day,category,note)=>api('entries',{kind,amount:String(amount),day,category,note})
-const words=(kind,name)=>kind==='saving'||kind==='withdraw'?(kind==='saving'?'Хуримтлалд':'Хуримтлалаас')+(name===SAVE?'':' · '+name):name
-const sign=kind=>kind==='income'?'+':kind==='expense'?'−':''
-const record=(category,save)=>run(async()=>{
- const amount=$('entryAmount').value,picked=$('entryKind').value,kind=save?(picked==='income'?'withdraw':'saving'):picked,day=$('entryDay').value
- if(!amount.trim()){$('entryAmount').classList.add('need');setTimeout(()=>{$('entryAmount').classList.remove('need');$('entryAmount').focus()},0);throw Error('Эхлээд дүнгээ бичнэ үү.')}
- const {id}=await addEntry(kind,amount,day,category,$('entryNote').value)
- $('month').value=day.slice(0,7);$('entryAmount').value=$('entryNote').value='';await loadEntries()
+const words=(kind,name)=>kind==='saving'||kind==='withdraw'?(kind==='saving'?'Нэмсэн':'Авсан')+(name===SAVE?'':' · '+name):name
+const sign=kind=>kind==='income'||kind==='saving'?'+':'−'
+// Both forms save the same way: amount, then one tap.
+const record=(kind,category,field,day,note)=>run(async()=>{
+ const amount=field.value
+ if(!amount.trim()){field.classList.add('need');setTimeout(()=>{field.classList.remove('need');field.focus()},0);throw Error('Эхлээд дүнгээ бичнэ үү.')}
+ const {id}=await addEntry(kind,amount,day.value,category,note.value)
+ $('month').value=day.value.slice(0,7);field.value=note.value='';await loadEntries()
  told(words(kind,category)+' · '+sign(kind)+amount+' ₮',()=>api('entries/'+id+'/delete',{}))
 })
+$('saver').onsubmit=e=>{e.preventDefault();document.activeElement?.blur()}
+$('saver').onclick=e=>{const b=e.target.closest('[data-save]');if(b)record(b.dataset.save,SAVE,$('saveAmount'),$('saveDay'),$('saveNote'))}
 const setType=(kind,name,hidden)=>api('types',{kind,name,hidden})
 const hideType=name=>{const kind=$('entryKind').value;run(async()=>{await setType(kind,name,true);await loadEntries();told('Устгасан төрөл: '+name,()=>setType(kind,name,false))})}
 const addType=()=>{const name=$('newType').value.trim();if(!name){mode='';chips();return}
- run(async()=>{if([SAVE,OTHER].includes(name))throw Error('«'+name+'» төрөл аль хэдийн байна.');await setType($('entryKind').value,name,false);mode='';await loadEntries()})}
+ run(async()=>{if(name===SAVE)throw Error('Хуримтлал тусдаа хэсэгтэй.');if(name===OTHER)throw Error('«'+name+'» төрөл аль хэдийн байна.');await setType($('entryKind').value,name,false);mode='';await loadEntries()})}
 // Enter closes the phone keyboard, so the types are in view.
 $('entry').onsubmit=e=>{e.preventDefault();if(document.activeElement?.id==='newType')addType();else document.activeElement?.blur()}
 $('entry').onkeydown=e=>{if(e.target.id!=='newType')return;if(e.key==='Enter'){e.preventDefault();addType()}if(e.key==='Escape'){mode='';chips();$('addType').focus()}}
@@ -213,15 +232,14 @@ $('entry').onclick=e=>{const b=e.target.closest('button');if(!b)return
  else if(b.id==='saveType')addType()
  else if(b.id==='removeType'){mode=mode==='delete'?'':'delete';chips();$('removeType')?.focus()}
  else if(b.dataset.hide)hideType(b.dataset.hide)
- else if(b.dataset.save)record(b.dataset.save,true)
- else if(b.dataset.category)record(b.dataset.category)}
+ else if(b.dataset.category)record($('entryKind').value,b.dataset.category,$('entryAmount'),$('entryDay'),$('entryNote'))}
 $('month').onchange=()=>run(loadEntries)
 $('prevMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,-1);run(loadEntries)}
 $('nextMonth').onclick=()=>{$('month').value=shiftMonth($('month').value,1);run(loadEntries)}
 $('ledger').onclick=e=>{
  const b=e.target.closest('button');if(!b)return
  if(b.hasAttribute('data-all')){full=true;showItems()}
- else if(b.hasAttribute('data-only')){const same=only===b.dataset.only&&of===b.dataset.of;only=same?'':b.dataset.only;of=b.dataset.of||'expense';showItems();if(only)$('items').scrollIntoView({block:'nearest',behavior:'smooth'})}
+ else if(b.hasAttribute('data-only')){only=only===b.dataset.only?'':b.dataset.only;showItems();if(only)$('items').scrollIntoView({block:'nearest',behavior:'smooth'})}
  else if(b.dataset.delete){const i=book.now.items.find(x=>x.id===b.dataset.delete);run(async()=>{await api('entries/'+i.id+'/delete',{});await loadEntries();told('Устгасан: '+words(i.kind,i.category),()=>addEntry(i.kind,i.amount,i.day,i.category,i.note))})}
 }
 const missionStates={approval:'Эхлүүлэх зөвшөөрөл',creative_approval:'Чиглэл батлах',review:'Эцсийн хяналт',blocked:'AI хүлээж байна',failed:'Алдаа гарсан'}
