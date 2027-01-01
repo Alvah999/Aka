@@ -4,6 +4,18 @@ PostgreSQL is the Compose default; SQLite remains for legacy local tests. Redis 
 
 Python packages are pinned in backend/requirements.txt and backend/constraints.txt. Update both together and run the tests. Tests: `python -m unittest test_app test_personal test_schema_init test_import_sqlite test_upgrade` inside backend.
 
+## Free web app (phone and iPad, computer off)
+`python web/make.py OUTPUT_FOLDER` builds one page from the same screens, to be published as a private page on claude.ai with the capabilities `db`, `user`, `sample` and `downloads`. There is no server: `web/server.js` keeps missions, drafts, typed money and the content plan in the owner's private storage there, and the agents ask Claude within the limits of the owner's own Claude plan. Typed money is never sent to Claude.
+
+The agents work while the page is open on any device, one step at a time and on one device at a time. When it is closed or the phone locks, the work waits and continues at the next opening. Gmail, direct posting, MP4 creation and bank statements exist only in the computer version. "Нөөц" saves a copy of everything.
+
+`python web/test_web.py 390` tests it with a stand-in for claude.ai, without an account or AI.
+
+## Finance app on its own (Vercel)
+`python finance/make.py OUTPUT_FOLDER` builds the finance page as a separate app without Claude, AI, a server or a login. It works offline and installs on the home screen. Everything typed stays in that browser on that device, and the security rules in `finance/vercel.json` stop the page from sending it anywhere. "Нөөц" and "Сэргээх" move entries between devices, and "Сэргээх" also reads the backup file of the claude.ai web app.
+
+Deploy: `npx vercel deploy OUTPUT_FOLDER --prod`. Test: `python finance/test_finance.py 390`.
+
 ## Office
 The home page `/` is a 3D office with all 33 agents at their desks. Labels show who is working, who has a draft ready and who waits for the owner. Click an employee to read the role and draft, give that agent a task, request changes or approve. "Жагсаалт" shows the same people as a plain list, which also opens by itself when the browser has no WebGL. Everything is drawn from `backend/static`, with no outside requests.
 

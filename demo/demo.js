@@ -7,7 +7,8 @@ function seed(){
  const now=Date.now()/1000,entries=[],add=(day,kind,amount,category,note='')=>entries.push({id:'e'+entries.length,day,kind,amount,category,note})
  ;[[4200000,2650000],[3900000,2980000],[4600000,2410000],[4100000,3120000],[5200000,2890000],[4800000,2540000]].forEach(([plus,minus],i)=>{
   const m=month(5-i);add(m+'-01','income',plus,'Төсөл','Жишээ орлого')
-  ;[['Хүнс',.36],['Түрээс',.3],['Тээвэр',.16],['Програм хангамж',.1],['Бусад',.08]].forEach(([c,k])=>add(m+'-01','expense',Math.round(minus*k),c,'Жишээ зарлага'))})
+  ;[['Хүнс',.36],['Түрээс',.3],['Тээвэр',.16],['Өөрийгөө арчлах',.1],['Бусад',.08]].forEach(([c,k])=>(c==='Түрээс'?[1]:[.4,.25,.35]).forEach((part,n)=>{const day=m+'-'+pad(3+n*9+Math.round(k*8));add(day>today()?today():day,'expense',Math.round(minus*k*part),c)}))})
+ ;[300000,300000,450000,-250000,600000,500000].forEach((n,i)=>add(month(5-i)+'-01',n<0?'withdraw':'saving',Math.abs(n),'Хуримтлал'))
  const mission=(id,brief,team,status,done)=>({id,brief,team,status,quick:true,solo:'',created:'2027-01-01',outputs:D.quick[team].slice(0,done).map((a,i)=>draft(id+i,id,a,brief)),versions:[],redo:[],creative:done>2,step:null})
  return {stopped:false,entries,n:10,missions:[
   mission('m3','Шинэ кофе шопын 30 секундийн видео зохиол гарга.','film','queued',0),
@@ -47,16 +48,20 @@ function command(q){
 }
 const sum=(list,key)=>{const g={};for(const e of list)g[e[key]]=(g[e[key]]||0)+e.amount;return Object.entries(g).sort((a,b)=>b[1]-a[1]).map(([name,amount])=>({name,amount:String(amount)}))}
 const total=list=>list.reduce((n,e)=>n+e.amount,0),of=(m,k)=>s.entries.filter(e=>e.day.startsWith(m)&&e.kind===k)
+const saved=day=>s.entries.reduce((n,e)=>e.day>day?n:e.kind==='saving'?n+e.amount:e.kind==='withdraw'?n-e.amount:n,0)
+const halfYear=m=>{const [y,n]=m.split('-').map(Number);return [5,4,3,2,1,0].map(b=>{const t=y*12+n-1-b;return Math.floor(t/12)+'-'+pad(t%12+1)})}
+const savings=m=>({month:String(total(of(m,'saving'))-total(of(m,'withdraw'))),total:String(saved(m+'-31')),months:halfYear(m).map(k=>({month:k,total:String(saved(k+'-31'))}))})
 function dashboard(m){
- const [y,n]=m.split('-').map(Number),months=[5,4,3,2,1,0].map(b=>{const t=y*12+n-1-b;return Math.floor(t/12)+'-'+pad(t%12+1)}),c=sum(of(m,'expense'),'category'),has=(...x)=>s.missions.filter(m=>x.includes(m.status))
+ const months=halfYear(m),c=sum(of(m,'expense'),'category'),has=(...x)=>s.missions.filter(m=>x.includes(m.status))
  const rest=c.slice(5).reduce((n,x)=>n+Number(x.amount),0),waiting=has('approval','creative_approval','review','blocked','failed','paused')
  return {months:months.map(k=>({month:k,income:String(total(of(k,'income'))),expense:String(total(of(k,'expense')))})),categories:[...c.slice(0,5),...(rest?[{name:'Бусад ангилал',amount:String(rest)}]:[])],missions:{waiting:waiting.slice(0,5).map(({brief,status})=>({brief,status})),waiting_total:waiting.length,active:has('queued','running').length,completed:has('completed').length},posts:{upcoming:s.jobs,drafts:s.jobs.filter(j=>j.state==='draft').length,problems:[]}}
 }
 function personal(path,q,body){
  if(path==='overview')return {live:false,stopped:s.stopped,jobs:s.jobs.map(j=>({week:'demo',digest:'',caption:'',...j}))}
  if(path==='dashboard')return dashboard(q.get('month'))
- if(path==='entries'&&!body){const m=q.get('month'),plus=of(m,'income'),minus=of(m,'expense');return {month:m,incoming:String(total(plus)),outgoing:String(total(minus)),net:String(total(plus)-total(minus)),income:sum(plus,'category'),expense:sum(minus,'category'),items:s.entries.filter(e=>e.day.startsWith(m)).sort((a,b)=>b.day.localeCompare(a.day)).map(e=>({...e,amount:String(e.amount)}))}}
- if(path==='entries'){const amount=Number(String(body.amount).replace(/[,\s₮]/g,''));if(!(amount>0))fail('Дүнгээ шалгана уу',422);s.entries.unshift({id:'e'+ ++s.n,day:body.day,kind:body.kind,amount,category:body.category.trim()||'Бусад',note:body.note.trim()});return {ok:true}}
+ if(path==='entries'&&!body){const m=q.get('month'),plus=of(m,'income'),minus=of(m,'expense');return {month:m,types:s.types||[],savings:savings(m),incoming:String(total(plus)),outgoing:String(total(minus)),net:String(total(plus)-total(minus)),income:sum(plus,'category'),expense:sum(minus,'category'),items:s.entries.filter(e=>e.day.startsWith(m)).sort((a,b)=>b.day.localeCompare(a.day)).map(e=>({...e,amount:String(e.amount)}))}}
+ if(path==='entries'){const amount=Number(String(body.amount).replace(/[,\s₮]/g,''));if(!(amount>0))fail('Дүнгээ шалгана уу',422);if(body.kind==='withdraw'&&amount>saved(body.day))fail('Хуримтлалд хүрэлцэхгүй байна',422);const id='e'+ ++s.n;s.entries.unshift({id,day:body.day,kind:body.kind,amount,category:body.category.trim()||'Бусад',note:body.note.trim()});return {id}}
+ if(path==='types'){s.types=(s.types||[]).filter(t=>t.kind!==body.kind||t.name!==body.name).concat({kind:body.kind,name:body.name.trim(),hidden:body.hidden});return {ok:true}}
  const gone=path.match(/^entries\/(.+)\/delete$/);if(gone){s.entries=s.entries.filter(e=>e.id!==gone[1]);return {ok:true}}
  fail('Демо хувилбарт энэ үйлдэл ажиллахгүй. Жинхэнэ AKA OS таны компьютер дээр ажиллана.')
 }

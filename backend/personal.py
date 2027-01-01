@@ -27,6 +27,7 @@ def init():
         c.execute("""CREATE TABLE IF NOT EXISTS cash_entries(
             id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, amount BIGINT NOT NULL,
             category TEXT NOT NULL, note TEXT NOT NULL, created BIGINT NOT NULL)""")
+        c.execute("CREATE TABLE IF NOT EXISTS entry_types(kind TEXT NOT NULL, name TEXT NOT NULL, hidden INTEGER NOT NULL, PRIMARY KEY(kind,name))")
         c.execute("CREATE INDEX IF NOT EXISTS cash_entries_day_idx ON cash_entries(day)")
         c.execute("CREATE INDEX IF NOT EXISTS social_jobs_due_idx ON social_jobs(state,due)")
 
@@ -191,10 +192,19 @@ def scheduler():
 
 class Entry(BaseModel):
     day:date_type
-    kind:Literal["income","expense"]
+    kind:Literal["income","expense","saving","withdraw"]
     amount:str=Field(min_length=1,max_length=30)
     category:str=Field(default="",max_length=40)
     note:str=Field(default="",max_length=200)
+
+def saved(c,day):
+    """All savings left at the end of a day. Savings are kept apart from income and spending."""
+    sums={r["kind"]:int(r["total"]) for r in c.execute("SELECT kind,SUM(amount) AS total FROM cash_entries WHERE kind IN ('saving','withdraw') AND day<=? GROUP BY kind",(day,))}
+    return sums.get("saving",0)-sums.get("withdraw",0)
+
+def half_year(month):
+    last=int(month[:4])*12+int(month[5:])-1
+    return [f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
 
 @router.post("/entries")
 def add_entry(e:Entry):
@@ -202,10 +212,31 @@ def add_entry(e:Entry):
     except Exception:amount=0
     if not 0<amount<=10**15:raise HTTPException(422,"Дүнг зөвхөн эерэг тоогоор бичнэ үү. Жишээ нь 50000 эсвэл 50,000")
     key=uuid.uuid4().hex
+    category=e.category.strip() or "Бусад"
     with db() as c:
-        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,e.category.strip() or "Бусад",e.note.strip(),time.time_ns()))
+        if e.kind=="withdraw":
+            # Money can only come out of savings that were there on that day and are still there.
+            have=min(saved(c,day) for day in (e.day.isoformat(),"9999-12-31"))
+            if amount>have:raise HTTPException(422,f"Хуримтлалд хүрэлцэхгүй байна. Үлдэгдэл {Decimal(max(have,0))/100:,} ₮")
+        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,category,e.note.strip(),time.time_ns()))
+        c.execute("UPDATE entry_types SET hidden=0 WHERE kind=? AND name=?",(e.kind,category)) # Using a type again brings it back.
         event(c,"entry_added",key)
     return {"id":key}
+
+class TypeChoice(BaseModel):
+    kind:Literal["income","expense"]
+    name:str=Field(min_length=1,max_length=40)
+    hidden:bool
+
+@router.post("/types")
+def choose_type(t:TypeChoice):
+    """Add a type to the buttons or take it off. Entries already written keep their type."""
+    name=t.name.strip()
+    if not name:raise HTTPException(422,"Төрлийн нэрээ бичнэ үү")
+    with db() as c:
+        c.execute("DELETE FROM entry_types WHERE kind=? AND name=?",(t.kind,name))
+        c.execute("INSERT INTO entry_types VALUES(?,?,?)",(t.kind,name,int(t.hidden)))
+    return {"ok":True}
 
 Month=Annotated[str,Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 WAITING=("approval","creative_approval","review","blocked","failed")
@@ -214,8 +245,7 @@ PROBLEMS=("verify_before_retry","missed","check_account","media_changed")
 @router.get("/dashboard")
 def dashboard(month:Month):
     """One read-only summary: six months of typed entries, missions waiting for the owner, and posts."""
-    last=int(month[:4])*12+int(month[5:])-1
-    months=[f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
+    months=half_year(month)
     now=int(time.time())
     def marks(values):return ",".join("?" for _ in values)
     with db() as c:
@@ -245,15 +275,18 @@ def dashboard(month:Month):
 def entries(month:Month):
     with db() as c:
         rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
-    totals={"income":{},"expense":{}}
+        types=[dict(kind=r["kind"],name=r["name"],hidden=bool(r["hidden"])) for r in c.execute("SELECT kind,name,hidden FROM entry_types ORDER BY kind,name")]
+        growth=[(m,saved(c,m+"-31")) for m in half_year(month)]
+    totals={"income":{},"expense":{},"saving":{},"withdraw":{}}
     for r in rows:
         group=totals[r["kind"]]
         group[r["category"]]=group.get(r["category"],0)+r["amount"]
     def text(n):return str(Decimal(n)/100)
     def ranked(group):return [dict(name=k,amount=text(v)) for k,v in sorted(group.items(),key=lambda x:-x[1])]
-    plus,minus=(sum(totals[k].values()) for k in ("income","expense"))
-    return dict(month=month,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
+    plus,minus,put,took=(sum(totals[k].values()) for k in ("income","expense","saving","withdraw"))
+    return dict(month=month,types=types,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
                 income=ranked(totals["income"]),expense=ranked(totals["expense"]),
+                savings=dict(month=text(put-took),total=text(growth[-1][1]),months=[dict(month=m,total=text(n)) for m,n in growth]),
                 items=[dict(r,amount=text(r["amount"])) for r in rows])
 
 @router.post("/entries/{key}/delete")

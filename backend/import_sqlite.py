@@ -18,6 +18,7 @@ TABLES={
     "artifact_meta":("artifact","complete","seconds"),
     "social_jobs":("id","week","due","platform","account","label","title","caption","visibility","kids","digest","state","receipt"),
     "cash_entries":("id","day","kind","amount","category","note","created"),
+    "entry_types":("kind","name","hidden"),
 }
 SEEDED=("employee_profiles","controls")
 # mail_reviews is left out on purpose: each row is a one-time permission that expires after five minutes.

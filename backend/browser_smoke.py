@@ -152,10 +152,11 @@ with sync_playwright() as p:
   page.wait_for_selector(".post:has-text('scheduled')")
   page.click("[data-tab=finance]")
   for kind,amount in (("income","1,000,000"),("expense","250,000")):
-   page.select_option("#entryKind",kind)
+   page.click(f"[data-kind={kind}]")
+   page.evaluate("document.getElementById('more').open=true")
    page.fill("#entryAmount",amount)
    page.fill("#entryNote","<b>"+kind+"</b>")
-   page.click("#entry button.primary")
+   page.click("#chips [data-category=Бусад]")
    page.wait_for_selector(f'.entry:has-text("<b>{kind}</b>")')
   assert "750" in page.inner_text("#net")
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
@@ -168,12 +169,49 @@ with sync_playwright() as p:
      if amount:c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(f"s{w}{back}{kind}",f"{n//12}-{n%12+1:02}-05",kind,amount*100,"Түрээс","",back))
    for i,(name,amount) in enumerate((("Хүнс",420000),("Тээвэр",95000),("Үйлчилгээ",8200))):
     c.execute("INSERT INTO cash_entries VALUES(?,?,'expense',?,?,'',?)",(f"x{w}{i}",month+"-02",amount*100,name,i))
+  # Finance charts: pace against the month before, categories that filter the list, and six months.
+  page.click("#prevMonth");page.wait_for_selector("#items:has-text('Түрээс')")
+  page.click("#nextMonth");page.wait_for_selector("[data-only=Хүнс]")
+  assert page.locator("#half .slot").count()==6
+  page.hover("#pace svg")
+  assert "Өмнөх сар" in page.inner_text("#pace .tip"),page.inner_text("#pace .tip")
+  page.click("[data-only=Хүнс]")
+  assert page.locator(".entry").count()==1
+  page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
+  page.click("#items [data-only]")
+  # A deleted type leaves the buttons, not the entries, and can be brought back.
+  page.click("[data-kind=expense]");page.click("#removeType");page.click("[data-hide=Тээвэр]")
+  page.wait_for_function("!document.querySelector('[data-hide=Тээвэр]')")
+  assert page.is_visible("#ledger [data-only=Тээвэр]")
+  page.click("#undo button");page.wait_for_selector("[data-hide=Тээвэр]")
+  page.click("#removeType");assert page.is_visible("#chips [data-category=Тээвэр]")
+  # A new type is a button at once and stays.
+  page.click("#addType");page.fill("#newType","Кофе");page.press("#newType","Enter");page.wait_for_selector("#chips [data-category=Кофе]")
+  # Savings have their own tab. They never change income, spending or what is left.
+  tiles,entries=page.inner_text("#ledger .tiles"),page.locator(".entry").count()
+  page.click("[data-view=save]");assert not page.is_visible("#entry")
+  def save(way,amount):page.fill("#saveAmount",amount);page.click(f"[data-save={way}]")
+  save("saving","300,000");page.wait_for_selector("#undo:has-text('300,000')")
+  save("withdraw","400,000");page.wait_for_selector("#error:has-text('300,000')")
+  save("withdraw","100,000");page.wait_for_selector("#undo:has-text('Авсан')")
+  assert page.locator(".entry").count()==2
+  assert "200" in page.inner_text("#savedTotal")
+  assert page.locator("#growth .slot").count()==6
+  page.hover("#growth .slot >> nth=5");assert "Хуримтлал" in page.inner_text("#growth .tip")
+  page.screenshot(path='AKA-savings-'+str(w)+'.png',full_page=True)
+  page.click("[data-view=money]");page.wait_for_selector("#pace svg")
+  assert page.inner_text("#ledger .tiles")==tiles and page.locator(".entry").count()==entries
+  page.click("[data-view=save]")
+  for left in (1,0):
+   page.locator("[data-delete]").first.click()
+   page.wait_for_function(f"document.querySelectorAll('.entry').length=={left}")
+  page.click("[data-view=money]")
   page.click("[data-tab=summary]")
   page.wait_for_selector("#sumChart .slot")
   assert page.locator("#sumChart .slot").count()==6
   page.hover("#sumChart .slot >> nth=3")
-  assert page.is_visible("#tip") and "₮" in page.inner_text("#tip")
-  box=page.locator("#tip").bounding_box()
+  assert page.is_visible("#sumChart .tip") and "₮" in page.inner_text("#sumChart .tip")
+  box=page.locator("#sumChart .tip").bounding_box()
   assert box["x"]>=0 and box["x"]+box["width"]<=w,box
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   page.screenshot(path='AKA-dashboard-'+str(w)+'.png',full_page=True)
@@ -190,6 +228,11 @@ with sync_playwright() as p:
   page.wait_for_function("document.querySelectorAll('.entry').length==1")
   page.locator("[data-delete]").first.click()
   page.wait_for_function("document.querySelectorAll('.entry').length==0")
+  page.click("#undo button")
+  page.wait_for_function("document.querySelectorAll('.entry').length==1")
+  page.locator("[data-delete]").first.click()
+  page.wait_for_function("document.querySelectorAll('.entry').length==0")
+  page.click(".bank summary")
   page.set_input_files("#statement",{"name":"test.csv","mimeType":"text/csv","buffer":b"date,text,sum\n2026-12-25,test,1234"})
   page.click("#parse")
   page.wait_for_selector("#totals .metric")

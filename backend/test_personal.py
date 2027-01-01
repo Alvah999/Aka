@@ -97,6 +97,37 @@ class Personal(unittest.TestCase):
         self.assertEqual(month()["outgoing"],"0")
         self.assertEqual(self.c.get(self.base+"entries?month=2027-13").status_code,422)
         self.assertEqual(TestClient(app.app).get(self.base+"entries?month=2027-01").status_code,401)
+    def test_savings(self):
+        def add(kind,amount,day,category="Аялал"):
+            return self.post("entries",kind=kind,amount=amount,day=day,category=category)
+        def month(m):return self.c.get(self.base+"entries?month="+m).json()
+        add("income","1000","2027-01-01","Цалин");add("expense","300","2027-01-02","Хүнс")
+        key=add("saving","500","2026-12-10").json()["id"];add("saving","200.50","2027-01-10","")
+        self.assertEqual(add("withdraw","701","2027-01-11").status_code,422)
+        self.assertEqual(add("withdraw","1","2026-12-09").status_code,422)
+        self.assertEqual(add("withdraw","100","2027-01-11","Хуримтлал").status_code,200)
+        self.assertEqual(add("withdraw","501","2026-12-20").status_code,422)
+        s=month("2027-01")
+        self.assertEqual((s["incoming"],s["outgoing"],s["net"],s["savings"]["month"]),("1000","300","700","100.5"))
+        self.assertEqual(s["savings"]["total"],"600.5")
+        self.assertEqual([m["total"] for m in s["savings"]["months"]],["0","0","0","0","500","600.5"])
+        self.assertEqual(month("2026-11")["savings"]["total"],"0")
+        self.assertEqual(len(s["items"]),4)
+        d=self.c.get(self.base+"dashboard?month=2027-01").json()
+        self.assertEqual((d["months"][5]["income"],d["months"][5]["expense"],len(d["categories"])),("1000","300",1))
+        self.assertEqual(self.post("entries/"+key+"/delete").status_code,200)
+    def test_types(self):
+        def types():return [(t["name"],t["hidden"]) for t in self.c.get(self.base+"entries?month=2027-01").json()["types"]]
+        def choose(name,hidden,kind="expense"):return self.post("types",kind=kind,name=name,hidden=hidden).status_code
+        def spend():return self.post("entries",kind="expense",amount="5",day="2027-01-02",category="Хүнс")
+        spend();self.assertEqual(types(),[])
+        for _ in range(2):self.assertEqual(choose("Хүнс",True),200)
+        self.assertEqual(types(),[("Хүнс",True)])
+        self.assertEqual(self.c.get(self.base+"entries?month=2027-01").json()["outgoing"],"5")
+        spend();self.assertEqual(types(),[("Хүнс",False)])
+        self.assertEqual(choose(" Кофе ",False),200);self.assertEqual(types(),[("Кофе",False),("Хүнс",False)])
+        self.assertEqual((choose("  ",False),choose("a",True,"saving")),(422,422))
+        self.assertEqual(TestClient(app.app).post(self.base+"types",json=dict(kind="expense",name="a",hidden=True)).status_code,401)
     def test_dashboard(self):
         def add(kind,amount,day,category=""):
             self.assertEqual(self.post("entries",kind=kind,amount=amount,day=day,category=category).status_code,200)

@@ -1,0 +1,4 @@
+/* Stand-alone finance app */
+body{color-scheme:light;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header h1{margin:0}.views{margin-top:0}[hidden]{display:none!important}
+#hint{max-width:620px;margin:0 auto 14px;padding:10px 16px;border-radius:14px;background:#f0edfc;color:#5438b0;font-size:13px;text-align:center}
