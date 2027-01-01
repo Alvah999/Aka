@@ -291,5 +291,11 @@ document.addEventListener('click',async e=>{
  }catch(x){note(x.message||'Хуулж чадсангүй.')}
 },true)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)work()})
+// The link opens Buffer by itself. This only puts the post's own text on the clipboard first; nothing is sent.
+document.addEventListener('click',async e=>{
+ const a=e.target.closest?.('[data-buffer]');if(!a)return
+ const post=a.closest('.post'),words=post.querySelector('pre').textContent.trim()||post.querySelector('b').textContent
+ try{await navigator.clipboard.writeText(words);note('');a.textContent='Хуулсан ✓ Buffer-т буулгаарай'}catch{note('Хуулж чадсангүй. Бичвэрээ гараар хуулна уу.')}
+})
 return {request,ask,save,onNote:f=>note=f}
 })()

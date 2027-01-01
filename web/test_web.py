@@ -180,6 +180,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
     page.click('[data-tab="studio"]'); page.fill("#title", "Кофе"); page.fill("#script", "Кофены тухай"); page.click("#write")
     expect(page.locator("#script")).to_have_value("Бичвэр <b>ноорог</b>\nТОВЧ: бэлэн"); page.click("#add")
     page.locator("#weeks input[type=checkbox]").check(); page.click("[data-approve]"); page.click("[data-yes]"); expect(page.locator("#weeks")).to_contain_text("Товлосон"); fits(page)
+    # Buffer opens in a new tab with the post's text on the clipboard. Nothing is sent from here.
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.context.route("https://publish.buffer.com/**", lambda r: r.fulfill(body="buffer"))
+    with page.expect_popup() as tab: page.click("[data-buffer]")
+    assert tab.value.url.rstrip("/") == "https://publish.buffer.com", tab.value.url
+    tab.value.close(); page.bring_to_front(); expect(page.locator("[data-buffer]")).to_contain_text("Хуулсан")
+    want = page.locator(".post pre").inner_text().strip() or "Кофе"
+    assert page.evaluate("navigator.clipboard.readText()").replace("\r\n", "\n").strip() == want; fits(page)
+    page.screenshot(path=str(Path(tempfile.gettempdir())/f"AKA-buffer-{WIDTH}.png"), full_page=True)
     page.click("[data-ics]"); until(page, "window.saved?.at(-1)?.name==='AKA.ics'")
     page.click("#backup"); until(page, "window.saved?.at(-1)?.name.endsWith('.json')")
     assert '"amount": "' in page.evaluate("window.saved.at(-1).text")

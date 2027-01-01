@@ -15,6 +15,7 @@ from build import BACKEND, data, swap
 SEARCH = ("AKA OS is a private office of AI employees in Mongolian. The owner gives a task, approves each stage and reads the "
           "drafts, watches a 3D office, and keeps typed income, expenses and a content plan. Also called an AI agent dashboard.")
 STYLE = """
+.buffer{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;background:var(--soft)}
 body{color-scheme:light}
 #render,#hint,#save,#preview,label:has(#file),label:has(#file)+small,label:has(#delivery),[data-watch],[data-file="brief.svg"],.bank{display:none!important}
 #waiting{text-align:center;margin:18vh auto}
@@ -67,9 +68,10 @@ def build(out):
         ('<option value="lyrics">Дууны үг · LRC</option>', ""), ("YouTube · видео", "YouTube"), ("TikTok · ноорог", "TikTok"),
         ("Instagram Personal · гараар", "Instagram"),
         ("Долоо хоногийн хуваарийг баталсны дараа л ажиллана. Компьютер болон AKA OS ажиллаж байх шаардлагатай.", "Нийтлэлээ та өөрөө нийтэлнэ. Хуваариас календарьтаа нэмж сануулга тавиарай."),
-        ("Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.", "Календарь товчоор утсандаа сануулга нэмнэ. Нийтлэлээ та өөрөө нийтэлнэ."))
+        ("Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.", "Buffer товч бичвэрийг хуулаад Buffer-ийг нээнэ. Тэнд буулгаад цагаа товлоно. Календарь товч утсанд тань сануулга нэмнэ."))
     personal = swap(personal, ("instagram:'Хувийн данс. MP4-өө татаж аваад Instagram-аас нийтэлнэ.',tiktok:'API холбосон үед TikTok inbox-д ноорог очно. Тайлбараа хуулж, утсан дээрээ нийтэлнэ.',youtube:'API холбосон үед сонгосон харагдацаар байршуулна.'", "instagram:'',tiktok:'',youtube:''"),
-        ("esc(j.platform)+' · '+esc(j.state)", "esc(j.platform)+' · '+esc(postStates[j.state]||j.state)"))
+        ("esc(j.platform)+' · '+esc(j.state)", "esc(j.platform)+' · '+esc(postStates[j.state]||j.state)"),
+        ('">Календарь ↓</button>\'', '">Календарь ↓</button><a class="buffer" data-buffer href="https://publish.buffer.com" target="_blank" rel="noopener noreferrer">Хуулаад Buffer нээх ↗</a>\''))
     shell = swap((BACKEND/"static"/"shell.js").read_text(encoding="utf-8"), (",['mail','Gmail','/personal']", ""), ("'/personal'", "''"), ("'/'", "''"),
         ("page===location.pathname", "true"), ('<a class="logo" href="/">', '<a class="logo" href="#">'))
     shell = re.sub(r"^const arrived=.*\nsessionStorage.*\nif\(location\.hash\).*\n", "const arrived=new URLSearchParams(),token='owner'\n", shell, count=1, flags=re.M)
