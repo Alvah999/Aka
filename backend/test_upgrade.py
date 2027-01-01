@@ -185,7 +185,7 @@ class Solo(Base):
         self.assertEqual((seen[0]["working"]["mission"],seen[0]["working"]["agent"],seen[0]["progress"]),(first,"Тэмүүлэн",None))
         self.assertIsNone(self.view(second)["working"])
     def test_static_files_are_served(self):
-        for path in ("style.css","shell.js","office.js","vendor/three.min.js"):
+        for path in ("style.css","shell.js","office.js","models.js","vendor/three.min.js"):
             self.assertEqual(TestClient(app.app).get("/static/"+path).status_code,200,path)
 
 class Dashboard(Base):

@@ -53,7 +53,7 @@ async function act(fn){
  busy=true;revision++;$('error').textContent=$('formError').textContent=$('reviseError').textContent=''
  document.querySelectorAll('button:not(#logout)').forEach(b=>b.disabled=true)
  try{await fn();await refresh()}catch(e){showError(e)}
- finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ finally{clearTimeout(timer);timer=setTimeout(watch,400);busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 function render(s){
  if($('workspace').hidden){
@@ -173,7 +173,8 @@ function control(b){
  })
 }
 // Look more often while agents work, so every handoff is visible. An unchanged answer is under 1 KB.
-async function watch(){if(state&&!busy&&!document.hidden&&!$('composer').open&&!$('reviser').open)await refresh();setTimeout(watch,state?.working||['queued','running'].includes(state?.active?.status)?1000:3000)}
+let timer=0
+async function watch(){if(state&&!busy&&!document.hidden&&!$('composer').open&&!$('reviser').open)await refresh();clearTimeout(timer);timer=setTimeout(watch,state?.working||['queued','running'].includes(state?.active?.status)?1000:3000)}
 watch()
 setInterval(showProgress,1000)
 if(arrived.get('key')){token=arrived.get('key');act(async()=>{})}
