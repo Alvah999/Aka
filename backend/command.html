@@ -115,11 +115,14 @@ function states(s){
  return found
 }
 function actionButton(s){const a=s.active&&actions[s.active.status];return a&&!s.stopped?'<button class="primary" data-action="'+a[0]+'">'+a[1]+'</button>':''}
+// Another task that waits for the owner while the open one needs nothing.
+const waiting=s=>s.stopped||(s.active&&actions[s.active.status])?[]:s.missions.filter(x=>x.id!==s.active?.id&&actions[x.status])
+function waitingButton(s){const w=waiting(s);return w.length?'<button class="primary" data-open="'+esc(w[0].id)+'">Таны шийдвэр хүлээж байна'+(w.length>1?' · '+w.length:'')+' →</button>':''}
 async function renderOffice(s){
  const found=states(s),m=s.active
  $('directory').innerHTML=Object.entries(s.roles).map(([name,role])=>{const [text,tone]=labels[found[name]||'idle'];return '<button class="panel" data-agent="'+esc(name)+'">'+person(name,role)+(found[name]?'<span class="tag '+tone+'" style="margin-left:auto">'+text+'</span>':'')+'</button>'}).join('')
  const a=m&&actions[m.status]
- $('now').innerHTML=m?'<div><small>'+(s.stopped?'Түр зогссон':statusNames[m.status])+'</small><b title="'+esc(m.brief)+'">'+esc(m.brief)+'</b></div><div>'+actionButton(s)+'</div><small>'+(s.working?esc(s.working.agent)+' ажиллаж байна · <span id="clock"></span>':s.stopped?'Сэргээгээд дахин батална уу.':a?a[2]:m.status==='completed'?'Дараагийн даалгавраа өгөөрэй.':'Ажиллагчийг хүлээж байна.')+'</small>':'<small>Ажилтнаа дарж танилцаарай.</small><b>Даалгавар алга</b><small>Шинэ даалгавар өгөөд эхлээрэй.</small>'
+ $('now').innerHTML=m?'<div><small>'+(s.stopped?'Түр зогссон':statusNames[m.status])+'</small><b title="'+esc(m.brief)+'">'+esc(m.brief)+'</b></div><div>'+(actionButton(s)||waitingButton(s))+'</div><small>'+(s.working?esc(s.working.agent)+' ажиллаж байна · <span id="clock"></span>':s.stopped?'Сэргээгээд дахин батална уу.':a?a[2]:m.status==='completed'?(waiting(s).length?'Өөр даалгавар таныг хүлээж байна.':'Дараагийн даалгавраа өгөөрэй.'):'Ажиллагчийг хүлээж байна.')+'</small>':'<small>Ажилтнаа дарж танилцаарай.</small><b>Даалгавар алга</b><small>Шинэ даалгавар өгөөд эхлээрэй.</small>'
  showWorker(s,found)
  if(!scene&&!loading){
   loading=true
@@ -144,7 +147,7 @@ $('zoomOut').onclick=()=>scene?.zoom(1/1.35)
 $('zoomHome').onclick=()=>scene?.zoom(0)
 $('directory').onclick=e=>{const b=e.target.closest('[data-agent]');if(b){pick(b.dataset.agent);$('worker').scrollIntoView({block:'nearest'})}}
 $('worker').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-close'))pick('');else if(b.hasAttribute('data-assign'))compose(chosen);else control(b)}
-$('now').onclick=e=>{const b=e.target.closest('button');if(b)control(b)}
+$('now').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.open){if(!busy){selected=b.dataset.open;refresh()}}else control(b)}
 $('login').onsubmit=e=>{e.preventDefault();act(async()=>{token=$('key').value.trim();$('key').value=''})}
 $('create').onclick=()=>compose()
 $('close').onclick=()=>$('composer').close()

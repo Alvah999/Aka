@@ -2,8 +2,10 @@
 
 No account, no AI and no network. Two pages share one store, like a phone and an iPad.
 """
+import base64
 import functools
 import http.server
+import json
 import sys
 import tempfile
 import threading
@@ -33,7 +35,7 @@ const calls=p=>localStorage.setItem('calls',JSON.stringify([...JSON.parse(localS
 const think=(p,o)=>new Promise((ok,no)=>{calls(p);const f=localStorage.getItem('fail');if(f){localStorage.removeItem('fail');return setTimeout(()=>no({code:f}),150)}
  o?.signal?.addEventListener('abort',()=>no({code:'cancelled'}));setTimeout(ok,Number(localStorage.getItem('slow')||120))})
 const sample=async(p,o)=>{await think(p,o);const n=/Таны үүрэг\. (\S+):/.exec(p)?.[1];return {truncated:false,text:(p.includes('Засварын хүсэлт:')?'ЗАССАН ':'')+(n||'Бичвэр')+' <b>ноорог</b>\n'+(n==='Сүлд'?'ЗАСВАР: Уянга — богино болго\n':'')+'ТОВЧ: бэлэн'}}
-sample.json=async(p,o)=>{await think(p,o);return [{agent:'Билгүүн',task:'Зах зээлийг тодорхойл'},{agent:'Хэн ч биш',task:'x'}]}
+sample.json=async(p,o)=>{await think(p,o);if(p.includes('"headline"'))return {headline:'Гарчиг <i>',title:'Видео',slides:['Нэг','Хоёр',5]};return [{agent:'Билгүүн',task:'Зах зээлийг тодорхойл'},{agent:'Хэн ч биш',task:'x'}]}
 const has={db:{doc,collection},user:{id:async()=>'me'},sample,downloads:{save:async r=>{(window.saved||=[]).push({name:r.filename,text:typeof r.data==='string'?r.data:await r.data.text()})}}}
 window.claude={use:async n=>has[n]||null}})()
 """
@@ -83,6 +85,21 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
     expect(page.locator("#stage canvas")).to_be_visible(timeout=60000)
     fits(page)
     page.click("#people") # The list view: drawing 3D without a graphics card would slow the rest of the test.
+    # One command becomes one finished post: written, sent back once by the reviewer, packaged, and nothing leaves before the button.
+    page.fill("#postLine", "Кофе шопын нээлт"); page.press("#postLine", "Enter"); expect(page.locator("#poster")).to_contain_text("ажиллаж")
+    go = page.locator("#poster [data-publish]"); expect(go).to_have_text("Нийтлэх →", timeout=30000); fits(page)
+    assert len(calls(page)) == 6, len(calls(page))
+    page.fill("#postLine", "Илүү товч"); page.click("#poster .command button"); expect(go).to_have_count(0); expect(go).to_have_text("Нийтлэх →", timeout=30000)
+    assert len(calls(page)) == 9 and "Илүү товч" in calls(page)[6], calls(page)[6:]
+    context.route("https://aka-social.vercel.app/**", lambda r: r.fulfill(body="publisher"))
+    page.screenshot(path=str(Path(tempfile.gettempdir())/f"AKA-poster-{WIDTH}.png"))
+    with page.expect_popup() as tab: go.click()
+    code = tab.value.evaluate("location.hash").removeprefix("#post="); tab.value.close(); page.bring_to_front()
+    sent = json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4))); assert sent["headline"] == "Гарчиг <i>" and "ЗАССАН" in sent["text"] and sent["slides"] == ["Нэг", "Хоёр"], sent
+    expect(page.locator("#poster")).to_contain_text("Сүүлийн пост"); assert stored(page, "/missions/")[0]["status"] == "completed"
+    page.evaluate("localStorage.fail='rate_limited'"); page.fill("#postLine", "Дараагийн пост"); page.press("#postLine", "Enter")
+    page.click("#poster [data-again]"); expect(go).to_have_text("Нийтлэх →", timeout=30000); page.click("#poster [data-drop]"); expect(page.locator("#postLine")).to_be_visible()
+    page.evaluate("for(const k of Object.keys(localStorage))localStorage.removeItem(k)"); page.reload(); expect(page.locator("#stop")).to_be_visible(timeout=30000); page.click("#people")
     # A quick mission: three owner decisions, one Claude call per agent, private storage only.
     order(page, "Савлагааны шинэ санаа гарга")
     assert stored(page, "/missions/")[0]["team"] == "identity", "Cyrillic words must choose the team"
@@ -101,6 +118,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
     expect(page.locator("#detail .hero")).to_contain_text("Дууссан")
     # Full mission: the auditor sends one draft back once. Coordinator picks people.
     order(page, "Шинэ брэндийн стратеги бич", team="brand", speed="full", autonomy="aka")
+    # With a finished task open, the office still points at the one that waits for the owner.
+    page.locator("#list .mission", has_text="Савлагааны").click(); page.click('[data-tab="office"]')
+    expect(page.locator("#now")).to_contain_text("Дууссан"); fits(page); page.click("#now [data-open]")
+    expect(page.locator("#now")).to_contain_text("Шинэ брэндийн"); expect(page.locator("#now [data-open]")).to_have_count(0)
+    page.click('[data-tab="missions"]')
     page.locator("#detail").get_by_role("button", name="Ажил эхлүүлэх").click()
     page.locator("#detail").get_by_role("button", name="Чиглэл батлах").click()
     page.locator("#detail").get_by_role("button", name="Дуусгах").wait_for()

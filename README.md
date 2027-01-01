@@ -12,9 +12,18 @@ The agents work while the page is open on any device, one step at a time and on 
 `python web/test_web.py 390` tests it with a stand-in for claude.ai, without an account or AI.
 
 ## Finance app on its own (Vercel)
-`python finance/make.py OUTPUT_FOLDER` builds the finance page as a separate app without Claude, AI, a server or a login. It works offline and installs on the home screen. Everything typed stays in that browser on that device, and the security rules in `finance/vercel.json` stop the page from sending it anywhere. "Нөөц" and "Сэргээх" move entries between devices, and "Сэргээх" also reads the backup file of the claude.ai web app.
+`python finance/make.py OUTPUT_FOLDER` builds the finance page as a separate app without Claude or AI. It works offline and installs on the home screen. Savings count as an outcome; the switch above the summary takes them out of every number, chart and row.
+
+Devices stay the same through "Холбох": the first device chooses a passcode (10 or more characters) and the others type it. The book is encrypted in the browser with that passcode and kept in private Vercel Blob storage, so the server cannot read it. Changes made offline are joined later. A forgotten passcode cannot be recovered, but each device keeps its own copy, and "Нөөц" and "Сэргээх" save and load a file.
+
+Setup once, in the linked output folder: `npx vercel blob create-store aka-finance-book --access private --environment production --yes`.
 
 Deploy: `npx vercel deploy OUTPUT_FOLDER --prod`. Test: `python finance/test_finance.py 390`.
+
+## Command to post (Vercel + Buffer)
+In the web app the owner types one line. Хүсэл, Уянга, Сүлд and Марал write, check and package one post, and "Нийтлэх" opens it in the publisher (`social/`), which makes the picture or a short silent video and sends it to Buffer now, later or as a draft. Nothing is sent before the owner presses the button there.
+
+Setup: in the Vercel project add the secrets `BUFFER_API_KEY` (Buffer, Settings, API) and `AKA_PASSCODE` (at least 12 characters, your own choice), then redeploy. Never put either in this repository. Deploy the `social` folder with `npx vercel deploy social --prod`. Test with a pretend Buffer: `python social/test_social.py 390`.
 
 ## Office
 The home page `/` is a 3D office with all 33 agents at their desks. Labels show who is working, who has a draft ready and who waits for the owner. Click an employee to read the role and draft, give that agent a task, request changes or approve. "Жагсаалт" shows the same people as a plain list, which also opens by itself when the browser has no WebGL. Everything is drawn from `backend/static`, with no outside requests.
