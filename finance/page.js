@@ -25,5 +25,6 @@ document.addEventListener('visibilitychange',()=>{
 })
 addEventListener('storage',e=>{if(e.key===KEY)loadEntries().catch(()=>{})})
 navigator.storage?.persist?.().catch(()=>{})
-navigator.serviceWorker?.register('sw.js').catch(()=>{})
+// Looks for a new version when the app is opened again, and every hour.
+navigator.serviceWorker?.register('sw.js').then(r=>{const look=()=>{if(!document.hidden)r.update().catch(()=>{})};document.addEventListener('visibilitychange',look);setInterval(look,36e5)}).catch(()=>{})
 run(loadEntries).then(sync.start)

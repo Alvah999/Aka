@@ -68,6 +68,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
         with page.expect_download() as got: page.click("#backup")
         file = Path(tmp)/"backup.json"; got.value.save_as(file); saved = json.loads(file.read_text(encoding="utf-8")); assert len(saved["entries"]) == 7 and saved["types"], saved
         server = serve(); phone.set_offline(False)
+        # A new version shows itself in an app that is already open, and the entries stay.
+        late = device(); stale = open_page(late); stale.evaluate("navigator.serviceWorker.ready.then(()=>1)"); spend(stale, "77"); rows(stale, 1); stale.reload(); rows(stale, 1); before = {n: (site/n).read_bytes() for n in ("sw.js", "index.html")}
+        name = before["sw.js"].split(b"CACHE='")[1].split(b"'")[0]; (site/"index.html").write_bytes(before["index.html"].replace(b"</main>", b'<p id="fresh">2</p></main>')); (site/"sw.js").write_bytes(before["sw.js"].replace(name, b"aka-finance-next"))
+        stale.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); expect(stale.locator("#fresh")).to_be_visible(timeout=15000); rows(stale, 1); late.close()
+        for n, b in before.items(): (site/n).write_bytes(b)
         # Backups still work, once. A backup from AKA OS works too.
         old = Path(tmp)/"AKA-old.json"; day = saved["entries"][0]["day"]
         extra = device(); spare = open_page(extra); rows(spare, 0)
