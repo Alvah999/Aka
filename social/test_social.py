@@ -30,6 +30,8 @@ try:
         enter("correct horse нууц"); expect(page.locator("#note")).to_contain_text("Тохиргоо дутуу")
         ask("setup"); enter("wrong"); expect(page.locator("#note")).to_contain_text("буруу"); expect(page.locator("#desk")).to_be_hidden()
         assert raw() == 401 and raw(data=b"{}") == 401 and raw(data=b"x", query="?upload=org1") == 401, "Nothing works without the passcode"
+        ask("key/" + urllib.parse.quote("••••••••")); enter("correct horse нууц"); expect(page.locator("#note")).to_contain_text("түлхүүр биш"); assert "•" * 8 not in page.inner_text("#note")
+        ask("key/old-key"); enter("correct horse нууц"); expect(page.locator("#note")).to_contain_text("буруу эсвэл"); problems.clear(); ask("key/test-key")
         enter("correct horse нууц"); expect(page.locator("#desk")).to_be_visible(); expect(page.locator("#text")).to_have_value(given["text"])
         expect(page.locator("#channels")).to_contain_text("<b>ig</b>"); expect(page.locator("#c-li")).to_be_disabled()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), "The page is wider than the screen"

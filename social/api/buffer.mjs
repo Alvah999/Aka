@@ -16,6 +16,7 @@ async function buffer(query,variables){
 }
 async function channels(){
  const {account}=await buffer('query{account{organizations{id name}}}'),all=[]
+ if(!account?.organizations?.length)fail('Buffer түлхүүрт дансаа унших эрх (account) алга. Шинэ түлхүүр үүсгэнэ үү.',502)
  for(const o of account.organizations){
   const d=await buffer('query($input:ChannelsInput!){channels(input:$input){id name displayName service isDisconnected isLocked}}',{input:{organizationId:o.id}})
   for(const c of d.channels)all.push({id:c.id,organization:o.id,name:c.displayName||c.name,service:c.service,ready:!c.isDisconnected&&!c.isLocked})
@@ -59,6 +60,8 @@ async function status(id){
 export default {async fetch(request){
  try{
   if(!env('BUFFER_API_KEY'))fail('Тохиргоо дутуу: Vercel дээр BUFFER_API_KEY нэмээд дахин байршуулна уу.',503)
+  // Hidden dots, a line break or a whole sentence copied instead of the key. The key itself is never shown or logged.
+  if(!/^[\x21-\x7e]+$/.test(env('BUFFER_API_KEY')))fail('Vercel дээрх BUFFER_API_KEY түлхүүр биш байна: цэг (••••), зай эсвэл кирилл үсэг орсон. Buffer дээр Copy товчоор хуулж дахин хадгална уу.',503)
   if(env('AKA_PASSCODE').length<12)fail('Тохиргоо дутуу: Vercel дээрх AKA_PASSCODE 12 буюу түүнээс олон тэмдэгттэй байх ёстой.',503)
   const sent=decodeURIComponent((request.headers.get('authorization')||'').replace(/^Bearer /,''))
   if(!timingSafeEqual(hash(sent),hash(env('AKA_PASSCODE')))){await new Promise(r=>setTimeout(r,1000));fail('Нууц үг буруу байна.',401)}
@@ -68,7 +71,7 @@ export default {async fetch(request){
   if(q.get('upload'))return json(await upload(request,q.get('upload')))
   return json(await post(await request.json().catch(()=>fail('Буруу хүсэлт'))))
  }catch(e){
-  if(!e.status)console.error('publisher',e.name)
-  return json({error:e.status?e.message:'Холболт тасарлаа. Дахин илгээхээсээ өмнө Buffer-ээ шалгана уу.'},e.status||502)
+  if(!e.status)console.error('publisher',e.name,String(e.cause?.code||''))
+  return json({error:e.status?e.message:request.method==='GET'?'Buffer-тэй холбогдож чадсангүй. Дахин оролдоно уу.':'Холболт тасарлаа. Дахин илгээхээсээ өмнө Buffer-ээ шалгана уу.'},e.status||502)
  }
 }}

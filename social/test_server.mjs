@@ -28,7 +28,7 @@ await new Promise(r=>mock.on('listening',r))
 process.env.BUFFER_API_URL=process.env.BUFFER_UPLOAD_URL='http://127.0.0.1:'+mock.address().port
 const {default:api}=await import('./api/buffer.mjs')
 const site=http.createServer(async(q,r)=>{
- if(q.url.startsWith('/test/')){const [,,what,value]=q.url.split('/');if(what==='refuse')refuse=value||'';if(what==='setup')Object.assign(process.env,{BUFFER_API_KEY:'test-key',AKA_PASSCODE:'correct horse нууц'});return reply(r,{posts,assets})}
+ if(q.url.startsWith('/test/')){const [,,what,value]=q.url.split('/');if(what==='refuse')refuse=value||'';if(what==='key')process.env.BUFFER_API_KEY=decodeURIComponent(value);if(what==='setup')Object.assign(process.env,{BUFFER_API_KEY:'test-key',AKA_PASSCODE:'correct horse нууц'});return reply(r,{posts,assets})}
  if(q.url.startsWith('/api/buffer')){const b=await body(q),a=await api.fetch(new Request('http://local'+q.url,{method:q.method,headers:q.headers,body:b.length?b:undefined}));r.writeHead(a.status,{...headers,...Object.fromEntries(a.headers)});return r.end(Buffer.from(await a.arrayBuffer()))}
  const name=q.url==='/'?'index.html':q.url.slice(1)
  try{const f=await readFile(new URL(name,here));r.writeHead(200,{...headers,'Content-Type':{html:'text/html',js:'text/javascript',css:'text/css',png:'image/png'}[name.split('.').pop()]});r.end(f)}catch{r.writeHead(404);r.end()}
