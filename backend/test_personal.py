@@ -97,6 +97,27 @@ class Personal(unittest.TestCase):
         self.assertEqual(month()["outgoing"],"0")
         self.assertEqual(self.c.get(self.base+"entries?month=2027-13").status_code,422)
         self.assertEqual(TestClient(app.app).get(self.base+"entries?month=2027-01").status_code,401)
+    def test_dashboard(self):
+        def add(kind,amount,day,category=""):
+            self.assertEqual(self.post("entries",kind=kind,amount=amount,day=day,category=category).status_code,200)
+        add("income","900","2026-08-31");add("income","100.50","2026-09-01")
+        add("income","1000","2027-02-28");add("expense","400","2027-01-31")
+        for i in range(7):add("expense",str(10+i),"2027-02-10","c"+str(i))
+        for i,state in enumerate(("approval","review","failed","running","completed")):
+            with app.db() as c:c.execute("INSERT INTO missions(id,brief,status) VALUES(?,?,?)",(str(i),"brief",state))
+        self.setup_job()
+        with app.db() as c:
+            for key,state,due in (("p1","missed",self.now-100),("p2","missed",self.now-9*86400),("p3","scheduled",self.now+9*86400)):
+                c.execute("INSERT INTO social_jobs VALUES(?,'w',?,'youtube','a','l','t','c','private',0,'d',?,'')",(key,due,state))
+        d=self.c.get(self.base+"dashboard?month=2027-02").json()
+        self.assertEqual([m["month"] for m in d["months"]],["2026-09","2026-10","2026-11","2026-12","2027-01","2027-02"])
+        self.assertEqual((d["months"][0]["income"],d["months"][4]["expense"],d["months"][5]["income"],d["months"][5]["expense"]),("100.5","400","1000","91"))
+        self.assertEqual([c["name"] for c in d["categories"]],["c6","c5","c4","c3","c2","Бусад ангилал"])
+        self.assertEqual(d["categories"][-1]["amount"],"21")
+        self.assertEqual((d["missions"]["waiting_total"],d["missions"]["active"],d["missions"]["completed"],len(d["missions"]["waiting"])),(3,1,1,3))
+        self.assertEqual((len(d["posts"]["upcoming"]),d["posts"]["drafts"],len(d["posts"]["problems"])),(1,1,1))
+        self.assertEqual(self.c.get(self.base+"dashboard?month=0000-01").status_code,422)
+        self.assertEqual(TestClient(app.app).get(self.base+"dashboard?month=2027-02").status_code,401)
     def test_lyrics(self):
         self.assertEqual(timeline("lyrics","[00:01.50] hello")[1][0],1.5)
         self.assertRaises(ValueError,timeline,"lyrics","untimed")

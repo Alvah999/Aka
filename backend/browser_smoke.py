@@ -83,6 +83,8 @@ with sync_playwright() as p:
   page.goto("http://127.0.0.1:8812/personal")
   page.fill("#token","example")
   page.click("#login button")
+  page.wait_for_selector("#sumMoney h3")
+  page.click("[data-tab=studio]")
   page.fill("#title","Demo")
   page.set_input_files("#file",{"name":"test.mp4","mimeType":"video/mp4","buffer":b"0000ftyp-test"})
   page.click("#add")
@@ -100,6 +102,29 @@ with sync_playwright() as p:
    page.wait_for_selector(f'.entry:has-text("<b>{kind}</b>")')
   assert "750" in page.inner_text("#net")
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
+  month=page.input_value("#month")
+  year,number=map(int,month.split("-"))
+  with app.db() as c:
+   for back,(plus,minus) in enumerate(((1850000,1240000),(2100000,1610000),(900000,1320000),(2400000,1180000),(1700000,0)),1):
+    n=year*12+number-1-back
+    for kind,amount in (("income",plus),("expense",minus)):
+     if amount:c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(f"s{w}{back}{kind}",f"{n//12}-{n%12+1:02}-05",kind,amount*100,"Түрээс","",back))
+   for i,(name,amount) in enumerate((("Хүнс",420000),("Тээвэр",95000),("Үйлчилгээ",8200))):
+    c.execute("INSERT INTO cash_entries VALUES(?,?,'expense',?,?,'',?)",(f"x{w}{i}",month+"-02",amount*100,name,i))
+  page.click("[data-tab=summary]")
+  page.wait_for_selector("#sumChart .slot")
+  assert page.locator("#sumChart .slot").count()==6
+  page.hover("#sumChart .slot >> nth=3")
+  assert page.is_visible("#tip") and "₮" in page.inner_text("#tip")
+  box=page.locator("#tip").bounding_box()
+  assert box["x"]>=0 and box["x"]+box["width"]<=w,box
+  assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+  page.screenshot(path='AKA-dashboard-'+str(w)+'.png',full_page=True)
+  page.click("#summary summary")
+  assert page.locator("#summary table tr").count()==7
+  with app.db() as c:c.execute("DELETE FROM cash_entries WHERE id LIKE ? OR id LIKE ?",(f"s{w}%",f"x{w}%"))
+  page.click("[data-go=finance]")
+  page.wait_for_function("document.querySelectorAll('.entry').length==2")
   page.locator("[data-delete]").first.click()
   page.wait_for_function("document.querySelectorAll('.entry').length==1")
   page.locator("[data-delete]").first.click()

@@ -2,7 +2,7 @@
 import os,uuid,json,threading,time,hashlib
 from datetime import date as date_type,datetime,timezone,timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated,Literal
 from pathlib import Path
 from fastapi import APIRouter,HTTPException,Query,Request
 from fastapi.responses import FileResponse,Response
@@ -207,8 +207,42 @@ def add_entry(e:Entry):
         event(c,"entry_added",key)
     return {"id":key}
 
+Month=Annotated[str,Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
+WAITING=("approval","creative_approval","review","blocked","failed")
+PROBLEMS=("verify_before_retry","missed","check_account","media_changed")
+
+@router.get("/dashboard")
+def dashboard(month:Month):
+    """One read-only summary: six months of typed entries, missions waiting for the owner, and posts."""
+    last=int(month[:4])*12+int(month[5:])-1
+    months=[f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
+    now=int(time.time())
+    def marks(values):return ",".join("?" for _ in values)
+    with db() as c:
+        c.execute("BEGIN")
+        sums={(r["month"],r["kind"]):int(r["total"]) for r in c.execute(
+            "SELECT substr(day,1,7) AS month,kind,SUM(amount) AS total FROM cash_entries WHERE day>=? AND day<=? GROUP BY substr(day,1,7),kind",
+            (months[0]+"-01",month+"-31"))}
+        spent=[(r["category"],int(r["total"])) for r in c.execute(
+            "SELECT category,SUM(amount) AS total FROM cash_entries WHERE kind='expense' AND day>=? AND day<=? GROUP BY category ORDER BY total DESC,category",
+            (month+"-01",month+"-31"))]
+        counts={r["status"]:r["total"] for r in c.execute("SELECT status,count(*) AS total FROM missions GROUP BY status")}
+        waiting=[dict(r) for r in c.execute("SELECT substr(brief,1,120) AS brief,status FROM missions WHERE status IN ("+marks(WAITING)+") ORDER BY created DESC,id LIMIT 5",WAITING)]
+        posts=[dict(r) for r in c.execute("SELECT title,platform,due,state FROM social_jobs WHERE state IN ('draft','scheduled') AND due>=? AND due<? ORDER BY due LIMIT 5",(now,now+7*86400))]
+        drafts=c.execute("SELECT count(*) FROM social_jobs WHERE state='draft' AND due>=?",(now,)).fetchone()[0]
+        problems=[dict(r) for r in c.execute("SELECT title,platform,due,state FROM social_jobs WHERE state IN ("+marks(PROBLEMS)+") AND due>=? ORDER BY due DESC LIMIT 5",(*PROBLEMS,now-7*86400))]
+    def text(n):return str(Decimal(n)/100)
+    shown=spent[:5]
+    rest=sum(n for _,n in spent[5:])
+    return dict(
+        months=[dict(month=m,income=text(sums.get((m,"income"),0)),expense=text(sums.get((m,"expense"),0))) for m in months],
+        categories=[dict(name=k,amount=text(n)) for k,n in shown]+([dict(name="Бусад ангилал",amount=text(rest))] if rest else []),
+        missions=dict(waiting=waiting,waiting_total=sum(counts.get(s,0) for s in WAITING),
+                      active=counts.get("queued",0)+counts.get("running",0),completed=counts.get("completed",0)),
+        posts=dict(upcoming=posts,drafts=drafts,problems=problems))
+
 @router.get("/entries")
-def entries(month:str=Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+def entries(month:Month):
     with db() as c:
         rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
     totals={"income":{},"expense":{}}
