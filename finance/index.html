@@ -1,13 +1,28 @@
 <!DOCTYPE html>
 <html lang="mn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>AKA Санхүү</title>
-<meta name="description" content="Орлого, зарлага, хуримтлал. Бүх зүйл таны төхөөрөмжид л хадгалагдана.">
+<meta name="description" content="Орлого, зарлага, хуримтлал. Таны төхөөрөмжүүдийн хооронд шифрлэгдэж шинэчлэгдэнэ.">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-title" content="Санхүү">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css"></head><body>
-<header><h1 class="logo"><!-- LOGO -->Санхүү</h1><div class="tools"><button id="backup">Нөөц ↓</button><button id="restore">Сэргээх ↑</button><input type="file" id="file" accept=".json,application/json" hidden></div></header>
+<header><h1 class="logo"><!-- LOGO -->Санхүү</h1><div class="tools"><button id="cloud" data-state="off"><i aria-hidden="true"></i><span>Холбох</span></button><input type="file" id="file" accept=".json,application/json" hidden></div></header>
 <div id="error" role="alert"></div>
 <main><p id="hint" hidden></p>
-<!-- FINANCE -->
+<section id="finance">
+<form class="box quick" id="entry"><div class="seg" id="kinds" data-on="expense" role="group" aria-label="Төрөл"><i aria-hidden="true"></i><button type="button" data-kind="expense">Зарлага</button><button type="button" data-kind="income">Орлого</button><button type="button" data-kind="saving">Хуримтлал</button></div><input type="hidden" id="entryKind" value="expense">
+<p id="kept" hidden>Нийт хуримтлал <b id="savedTotal">0 ₮</b></p>
+<div class="sum"><input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="0" aria-label="Дүн, төгрөгөөр"><span>₮</span></div>
+<div class="chips" id="chips" role="group" aria-label="Төрөл дарахад хадгална"></div>
+<details id="more"><summary>Огноо, тайлбар</summary><div class="row"><label>Огноо<input id="entryDay" type="date" required></label><label>Тайлбар<input id="entryNote" maxlength="200"></label></div></details></form>
+<div id="undo" role="status"></div>
+<div class="row center month"><button id="prevMonth" aria-label="Өмнөх сар">‹</button><input type="month" id="month" aria-label="Сар"><button id="nextMonth" aria-label="Дараагийн сар">›</button></div>
+<button type="button" class="flip" id="counted" role="switch" aria-checked="true"><span>Хуримтлалыг оруулах</span><i aria-hidden="true"></i></button>
+<div id="ledger"></div>
+</section>
+<dialog id="sync" aria-labelledby="syncTitle"><h2 id="syncTitle"></h2><p id="syncText"></p>
+<form id="syncForm"><input id="pass" type="password" minlength="10" maxlength="200" required autocomplete="new-password" placeholder="Нууц үг" aria-label="Нууц үг"><input id="again" type="password" maxlength="200" autocomplete="new-password" placeholder="Нууц үгээ давтах" aria-label="Нууц үгээ давтах"><button class="primary">Холбох</button></form>
+<button id="syncNow" class="primary">Одоо шинэчлэх</button><p id="syncNote" role="status"></p>
+<div class="row center"><button id="backup">Нөөц ↓</button><button id="restore">Сэргээх ↑</button></div>
+<div class="row center"><button id="unlink" class="link">Салгах</button><button id="syncClose" class="link">Хаах</button></div></dialog>
 </main>
 <script src="app.js"></script></body></html>

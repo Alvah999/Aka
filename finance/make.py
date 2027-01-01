@@ -1,7 +1,7 @@
 """Build the finance app: python finance/make.py OUTPUT_FOLDER
 
-The same finance page as in AKA OS, on its own: no Claude, no AI, no server and no login.
-Everything typed stays in the browser of that device. Publish the folder on any static host, such as Vercel.
+A finance page on its own: no Claude and no AI. Everything typed is kept in the browser and works offline.
+With a passcode the devices stay the same: the book is encrypted on the device and kept in private Vercel Blob storage.
 """
 import hashlib
 import json
@@ -27,25 +27,22 @@ def build(out):
     page = (ROOT/"backend"/"personal.html").read_text(encoding="utf-8")
     shell = (ROOT/"backend"/"static"/"shell.js").read_text(encoding="utf-8")
     server = (ROOT/"web"/"server.js").read_text(encoding="utf-8")
-    section = part(page, '<section id="finance" hidden>', '<details class="box bank">') + "</section>"
-    section = swap(section, '<section id="finance" hidden><h1>Санхүү</h1>', '<section id="finance">')
     rules = part(server, "const today=", "// Content plan")
     rules = swap(rules, part(rules, "function dashboard(month){", "// Types the owner"),
-        "const dashboard=month=>({months:halfYear(month).map(m=>({month:m,income:text(sum(of(m,'income'))),expense:text(sum(of(m,'expense')))}))})\n")
+        "const dashboard=month=>({months:halfYear(month).map(m=>({month:m,income:text(sum(of(m,'income'))),expense:text(sum(of(m,'expense'))),saving:text(sum(of(m,'saving'))-sum(of(m,'withdraw')))}))})\n")
     answer = part(server, " if(path==='dashboard')", " if(path==='video')")
-    view = part(page, "const tugrik=", "const missionStates=")
-    view = swap(view, "$('month').value=$('sumMonth').value=", "$('month').value=")
     app = ("".join(part(shell, name, "\n") + "\n" for name in ("const $=", "const esc="))
         + part(page, "const ub=", "\n") + "\n"
         + swap((HERE/"store.js").read_text(encoding="utf-8"), "/* RULES */", rules + "async function answer(path,q,b){\n" + answer + "}\n")
         + part(page, "async function run(fn){", "const openTab=")
         + part(page, "const compact=", "const item=") + part(page, "const scale=", "$('sumMonth').onchange")
-        + view + (HERE/"page.js").read_text(encoding="utf-8"))
+        + "".join((HERE/name).read_text(encoding="utf-8") for name in ("view.js", "sync.js", "page.js")))
     logo = part(shell, "<svg", "AKA OS</a>")
-    html = swap(swap((HERE/"index.html").read_text(encoding="utf-8"), "<!-- LOGO -->", logo), "<!-- FINANCE -->", section)
+    html = swap((HERE/"index.html").read_text(encoding="utf-8"), "<!-- LOGO -->", logo)
     out.mkdir(parents=True, exist_ok=True)
     files = {"index.html": html, "app.js": app, "style.css": (ROOT/"backend"/"static"/"style.css").read_text(encoding="utf-8") + (HERE/"extra.css").read_text(encoding="utf-8"),
-             "manifest.webmanifest": (HERE/"manifest.webmanifest").read_text(encoding="utf-8"), "vercel.json": (HERE/"vercel.json").read_text(encoding="utf-8")}
+             "manifest.webmanifest": (HERE/"manifest.webmanifest").read_text(encoding="utf-8"), **{name: (HERE/name).read_text(encoding="utf-8") for name in ("vercel.json", "package.json", "api/book.mjs", "api/_sync.mjs")}}
+    (out/"api").mkdir(exist_ok=True)
     for name, text in files.items():
         (out/name).write_text(text, encoding="utf-8", newline="\n")
     for icon in (HERE/"icons").glob("*.png"):

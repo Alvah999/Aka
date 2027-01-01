@@ -12,7 +12,11 @@ The agents work while the page is open on any device, one step at a time and on 
 `python web/test_web.py 390` tests it with a stand-in for claude.ai, without an account or AI.
 
 ## Finance app on its own (Vercel)
-`python finance/make.py OUTPUT_FOLDER` builds the finance page as a separate app without Claude, AI, a server or a login. It works offline and installs on the home screen. Everything typed stays in that browser on that device, and the security rules in `finance/vercel.json` stop the page from sending it anywhere. "Нөөц" and "Сэргээх" move entries between devices, and "Сэргээх" also reads the backup file of the claude.ai web app.
+`python finance/make.py OUTPUT_FOLDER` builds the finance page as a separate app without Claude or AI. It works offline and installs on the home screen. Savings count as an outcome; the switch above the summary takes them out of every number, chart and row.
+
+Devices stay the same through "Холбох": the first device chooses a passcode (10 or more characters) and the others type it. The book is encrypted in the browser with that passcode and kept in private Vercel Blob storage, so the server cannot read it. Changes made offline are joined later. A forgotten passcode cannot be recovered, but each device keeps its own copy, and "Нөөц" and "Сэргээх" save and load a file.
+
+Setup once, in the linked output folder: `npx vercel blob create-store aka-finance-book --access private --environment production --yes`.
 
 Deploy: `npx vercel deploy OUTPUT_FOLDER --prod`. Test: `python finance/test_finance.py 390`.
 
