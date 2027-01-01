@@ -21,6 +21,7 @@ def fill(path):
             c.execute("INSERT INTO delegations VALUES('m1','[]')")
             c.execute("INSERT INTO agent_notes VALUES('m1',1,'a','b','message','memory')")
             c.execute("INSERT INTO revisions VALUES('m1',1,'Сондор','comment','owner',1)")
+            c.execute("INSERT INTO cash_entries VALUES('e1','2027-01-01','income',5000000,'Цалин','',1)")
             for key,state in (("s1","scheduled"),("s2","sending"),("s3","manual")):
                 c.execute("INSERT INTO social_jobs VALUES(?,'2027-W01',1,'youtube','a','l','t','c','private',0,'d',?,'')",(key,state))
 

@@ -1,9 +1,10 @@
 """Local owner console. Never accept action instructions from generated text."""
 import os,uuid,json,threading,time,hashlib
-from datetime import datetime,timezone,timedelta
+from datetime import date as date_type,datetime,timezone,timedelta
+from decimal import Decimal
 from typing import Literal
 from pathlib import Path
-from fastapi import APIRouter,HTTPException,Request
+from fastapi import APIRouter,HTTPException,Query,Request
 from fastapi.responses import FileResponse,Response
 from pydantic import BaseModel,Field
 from storage import db
@@ -22,6 +23,11 @@ def init():
             digest TEXT, state TEXT, receipt TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS mail_reviews(
             id TEXT PRIMARY KEY, expires BIGINT, state TEXT)""")
+        # Amounts are whole mungu (1/100 tugrik), so totals never pick up rounding errors.
+        c.execute("""CREATE TABLE IF NOT EXISTS cash_entries(
+            id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, amount BIGINT NOT NULL,
+            category TEXT NOT NULL, note TEXT NOT NULL, created BIGINT NOT NULL)""")
+        c.execute("CREATE INDEX IF NOT EXISTS cash_entries_day_idx ON cash_entries(day)")
         c.execute("CREATE INDEX IF NOT EXISTS social_jobs_due_idx ON social_jobs(state,due)")
 
 def directory():
@@ -182,6 +188,46 @@ def scheduler():
         try:tick(int(time.time()))
         except Exception:pass
         time.sleep(10)
+
+class Entry(BaseModel):
+    day:date_type
+    kind:Literal["income","expense"]
+    amount:str=Field(min_length=1,max_length=30)
+    category:str=Field(default="",max_length=40)
+    note:str=Field(default="",max_length=200)
+
+@router.post("/entries")
+def add_entry(e:Entry):
+    try:amount=int(finance.money(e.amount)*100)
+    except Exception:amount=0
+    if not 0<amount<=10**15:raise HTTPException(422,"Дүнг зөвхөн эерэг тоогоор бичнэ үү. Жишээ нь 50000 эсвэл 50,000")
+    key=uuid.uuid4().hex
+    with db() as c:
+        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,e.category.strip() or "Бусад",e.note.strip(),time.time_ns()))
+        event(c,"entry_added",key)
+    return {"id":key}
+
+@router.get("/entries")
+def entries(month:str=Query(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+    with db() as c:
+        rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
+    totals={"income":{},"expense":{}}
+    for r in rows:
+        group=totals[r["kind"]]
+        group[r["category"]]=group.get(r["category"],0)+r["amount"]
+    def text(n):return str(Decimal(n)/100)
+    def ranked(group):return [dict(name=k,amount=text(v)) for k,v in sorted(group.items(),key=lambda x:-x[1])]
+    plus,minus=(sum(totals[k].values()) for k in ("income","expense"))
+    return dict(month=month,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
+                income=ranked(totals["income"]),expense=ranked(totals["expense"]),
+                items=[dict(r,amount=text(r["amount"])) for r in rows])
+
+@router.post("/entries/{key}/delete")
+def delete_entry(key:str):
+    with db() as c:
+        if not c.execute("DELETE FROM cash_entries WHERE id=?",(key,)).rowcount:raise HTTPException(404,"Бичилт олдсонгүй")
+        event(c,"entry_deleted",key)
+    return {"ok":True}
 
 @router.post("/statement")
 async def statement(request:Request,date:int,credit:int=0,debit:int=0,amount:int=0,description:int=0,skip:int=1):

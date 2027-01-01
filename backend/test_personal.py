@@ -75,6 +75,28 @@ class Personal(unittest.TestCase):
         buf=io.BytesIO()
         wb.save(buf)
         self.assertEqual(finance.summary(finance.rows(buf.getvalue()),1,3,4,0,2)["net"],"300")
+    def test_typed_entries(self):
+        def add(kind,amount,day="2027-01-05",category="",note=""):
+            return self.post("entries",kind=kind,amount=amount,day=day,category=category,note=note)
+        def month(m="2027-01"):return self.c.get(self.base+"entries?month="+m).json()
+        for bad in ("-5","0","abc","","1.234","1e5"):
+            self.assertEqual(add("expense",bad).status_code,422,bad)
+        self.assertEqual(add("expense","5",day="2027-02-30").status_code,422)
+        add("income","1,500,000",category="Цалин")
+        add("income","0.1")
+        add("income","0.2",day="2027-01-31")
+        key=add("expense","50 000",category="Хүнс",note="зах").json()["id"]
+        add("expense","7",day="2027-02-01")
+        s=month()
+        self.assertEqual((s["incoming"],s["outgoing"],s["net"]),("1500000.3","50000","1450000.3"))
+        self.assertEqual(s["income"],[{"name":"Цалин","amount":"1500000"},{"name":"Бусад","amount":"0.3"}])
+        self.assertEqual(len(s["items"]),4)
+        self.assertEqual(month("2027-02")["outgoing"],"7")
+        self.assertEqual(self.post("entries/"+key+"/delete").status_code,200)
+        self.assertEqual(self.post("entries/"+key+"/delete").status_code,404)
+        self.assertEqual(month()["outgoing"],"0")
+        self.assertEqual(self.c.get(self.base+"entries?month=2027-13").status_code,422)
+        self.assertEqual(TestClient(app.app).get(self.base+"entries?month=2027-01").status_code,401)
     def test_lyrics(self):
         self.assertEqual(timeline("lyrics","[00:01.50] hello")[1][0],1.5)
         self.assertRaises(ValueError,timeline,"lyrics","untimed")

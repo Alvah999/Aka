@@ -29,7 +29,16 @@
 <section id="calendar" hidden><div class="row"><h1>Нийтлэх хуваарь</h1><div class="spacer"></div><button id="refresh">Шинэчлэх</button></div>
 <p class="muted">Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p>
 <div id="weeks"></div></section>
-<section id="finance" hidden><div class="banner"><h1>Арвижих · Санхүү</h1><p>Хуулгаас орлого, зарлага, мөнгөн урсгалаа шалгаарай. Зөвхөн төгрөгийн данс.</p></div>
+<section id="finance" hidden><div class="banner"><h1>Арвижих · Санхүү</h1><p>Орлого, зарлагаа гараар бичиж, сарын дүнгээ хараарай. Зөвхөн төгрөг.</p></div>
+<div class="grid"><form class="box" id="entry"><h2>Орлого, зарлага бичих</h2>
+<label>Төрөл<select id="entryKind"><option value="expense">Зарлага</option><option value="income">Орлого</option></select></label>
+<label>Дүн · ₮<input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="50,000" required></label>
+<label>Огноо<input id="entryDay" type="date" required></label>
+<label>Ангилал<input id="entryCategory" list="categories" maxlength="40" placeholder="Бусад"></label><datalist id="categories"></datalist>
+<label>Тайлбар<input id="entryNote" maxlength="200"></label>
+<button class="primary" style="margin-top:14px">Нэмэх</button></form>
+<div class="box"><div class="row"><h2>Сарын дүн</h2><div class="spacer"></div><input type="month" id="month" aria-label="Сар" style="width:auto"></div><div id="ledger"></div></div></div>
+<h2 style="margin:22px 0 12px">Нэмэлт · Банкны хуулга шалгах</h2><p class="muted">Хуулгын дүн дээрх бичилтэд нэмэгдэхгүй.</p>
 <div class="grid"><div class="box"><label>Банк<select id="bank"><option>TDB</option><option>Khan Bank</option></select></label>
 <label>iPhone-оос шилжүүлсэн XLSX эсвэл UTF-8 CSV<input type="file" id="statement" accept=".csv,.xlsx"></label>
 <p class="muted">Баганын дугаарыг A = 1, B = 2 гэж оруулна. Ашиглахгүй баганад 0 оруулна уу. Дүн эсвэл Орлого, Зарлага гэсэн хоёр баганыг сонгоно.</p>
@@ -52,7 +61,7 @@ async function api(url,body,blob=false){
 }
 async function run(fn){$('error').textContent='';document.querySelectorAll('button').forEach(b=>b.disabled=true)
  try{await fn()}catch(e){$('error').textContent=e.message}finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
-function tab(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='calendar')display()}
+function tab(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='calendar')display();if(id==='finance')run(loadEntries)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab))
 $('exit').onclick=()=>location.reload()
 $('login').onsubmit=e=>{e.preventDefault();token=$('token').value.trim();$('token').value='';run(async()=>{await refresh();$('login').hidden=true;$('console').hidden=$('exit').hidden=false;routes()})}
@@ -106,6 +115,22 @@ function display(){
   $('weeks').append(box)
  }
 }
+const tugrik=n=>Number(n).toLocaleString('mn-MN')+' ₮'
+function categories(){$('categories').innerHTML=($('entryKind').value==='income'?['Цалин','Борлуулалт','Үйлчилгээний орлого','Бусад']:['Хүнс','Тээвэр','Түрээс','Үйлчилгээ','Цалин','Татвар','Бусад']).map(c=>'<option value="'+c+'">').join('')}
+$('entryKind').onchange=categories;categories()
+$('entryDay').value=ub(Date.now()/1000).slice(0,10);$('month').value=$('entryDay').value.slice(0,7)
+async function loadEntries(){
+ if(!$('month').value)return
+ const r=await api('entries?month='+$('month').value),group=(name,list)=>list.length?'<h3>'+name+'</h3>'+list.map(c=>'<p>'+esc(c.name)+' · '+tugrik(c.amount)+'</p>').join(''):''
+ $('ledger').innerHTML='<p>Орлого '+tugrik(r.incoming)+'<br>Зарлага '+tugrik(r.outgoing)+'</p><div class="metric" id="net">Цэвэр урсгал '+tugrik(r.net)+'</div>'+group('Орлого',r.income)+group('Зарлага',r.expense)+(r.items.length?'<h3>Бичилтүүд</h3>':'<p class="muted">Энэ сард бичилт алга.</p>')+
+  r.items.map(i=>'<div class="row entry" style="margin:8px 0"><span>'+esc(i.day)+' · '+esc(i.category)+(i.note?' · '+esc(i.note):'')+'</span><div class="spacer"></div><b>'+(i.kind==='income'?'+':'−')+tugrik(i.amount)+'</b><button type="button" data-delete="'+esc(i.id)+'">Устгах</button></div>').join('')
+}
+$('month').onchange=()=>run(loadEntries)
+$('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
+ await api('entries',{kind:$('entryKind').value,amount:$('entryAmount').value,day:$('entryDay').value,category:$('entryCategory').value,note:$('entryNote').value})
+ $('month').value=$('entryDay').value.slice(0,7);$('entryAmount').value=$('entryNote').value='';await loadEntries();$('entryAmount').focus()
+})}
+$('ledger').onclick=e=>{const b=e.target.closest('[data-delete]');if(b&&confirm('Энэ бичилтийг бүрмөсөн устгах уу?'))run(async()=>{await api('entries/'+b.dataset.delete+'/delete',{});await loadEntries()})}
 function calculate(sync){return run(async()=>{
  const file=$('statement').files[0];if(!file&&!sync)throw Error('Файл оруулна уу.')
  $('totals').textContent=''
