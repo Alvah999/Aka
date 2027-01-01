@@ -32,7 +32,7 @@ def main():
     assert run_once(LocalOnly())
     assert status()=="review",status()
     rows=c.get(f"/api/missions/{m}/artifacts",headers=h).json()
-    assert len(rows)==12 and rows[:5]==first
+    assert len({r["agent"] for r in rows})==12 and rows[:5]==first
     assert all(a["content"].strip() for a in rows)
     svg=c.get(f"/api/missions/{m}/brief.svg",headers=h)
     assert svg.status_code==200 and svg.content.startswith(b"<svg")

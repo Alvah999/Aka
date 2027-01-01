@@ -11,9 +11,61 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements.txt httpx
+      - run: pip install -r requirements.txt
       - run: python -m compileall -q .
-      - run: python -m unittest test_app test_personal
+      - run: python -m unittest test_app test_personal test_schema_init test_import_sqlite test_upgrade
+      - run: python ../demo/build.py "$RUNNER_TEMP/demo"
+  postgres:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      AKA_OWNER_TOKEN: ci-ephemeral-test-only
+      AKA_EXECUTION_MODE: test
+      AKA_DATABASE_URL: postgresql://aka:ci_test@127.0.0.1:5432/aka
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aka
+          POSTGRES_PASSWORD: ci_test
+          POSTGRES_DB: aka
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U aka" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python -m unittest test_schema_init
+      - run: python -m unittest test_app test_personal test_import_sqlite test_upgrade
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AKA_OWNER_TOKEN: ci-ephemeral-test-only
+      AKA_POSTGRES_PASSWORD: ci_test
+      AKA_DATABASE_URL: postgresql://aka:ci_test@postgres:5432/aka
+      AKA_LOCAL_MODEL: none:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach
+      - name: The host reaches the API
+        run: curl --fail --silent --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/health
+      - name: The worker stays up
+        run: |
+          sleep 15
+          test "$(docker compose ps --status running --services | grep -c -E '^(api|worker)$')" = 2
+          test "$(docker inspect -f '{{.RestartCount}}' "$(docker compose ps -q worker)")" = 0
+      - name: Video rendering works and media survives a new container
+        run: |
+          docker compose exec -T api python -c "import creative,personal; raw=creative.render('info','Өнгө','Өөр үг 中文'); (personal.directory()/'probe').write_bytes(raw)"
+          docker compose up --detach --force-recreate api
+          docker compose exec -T api test -s /data/media/probe
+      - if: always()
+        run: docker compose logs api worker && docker compose down --volumes
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -24,6 +76,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npm run build
 

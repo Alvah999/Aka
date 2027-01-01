@@ -18,6 +18,8 @@ class PG:
     def execute(self,sql,params=()):
         if sql=="BEGIN IMMEDIATE":
             return Cursor(self.c.execute("SELECT pg_advisory_xact_lock(712021)"))
+        if sql=="BEGIN": # One consistent snapshot for reads, without blocking the worker.
+            return Cursor(self.c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
         if sql.startswith("INSERT OR IGNORE INTO "):
             sql=sql.replace("INSERT OR IGNORE INTO ","INSERT INTO ",1)+" ON CONFLICT DO NOTHING"
         sql=sql.replace("ORDER BY rowid","ORDER BY name").replace("?","%s")

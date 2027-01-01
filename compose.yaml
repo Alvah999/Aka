@@ -26,6 +26,7 @@ services:
     networks: [isolated]
   api:
     build: ./backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -40,9 +41,10 @@ services:
       AKA_LOCAL_MODEL: ${AKA_LOCAL_MODEL:?set approved installed model}
     ports: ["127.0.0.1:8000:8000"]
     volumes: [data:/data]
-    networks: [isolated]
+    networks: [isolated, edge]
   worker:
     build: ./backend
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +62,7 @@ services:
 networks:
   isolated:
     internal: true
+  edge:
 volumes:
   models:
   data:

@@ -8,9 +8,9 @@ Choose Шинэ даалгавар. Write a brief in Mongolian or English. Auto 
 
 One local model writes sequential text drafts under 33 possible roles. After Сондор, review the creative direction and approve to continue. Business proposals skip the creative step. Сүлд provides the last draft for your review. Finalization records acceptance. No external publishing, email, image, video or code execution occurs.
 
-The page checks for updates every three seconds while visible. A queued job needs a running worker. Stop pauses the queue and discards in-flight output when it returns. Resume requires fresh approval. Retrying preserves drafts and the 24-attempt ceiling. Legacy missions retain the original brand team. Keep a database backup before upgrading.
+The page checks for updates every three seconds while visible. A queued job needs a running worker. Stop pauses the queue and discards in-flight output when it returns. Resume requires fresh approval. Retrying preserves drafts and the 24-attempt ceiling. Each change you request adds four attempts. Legacy missions retain the original brand team. Keep a database backup before upgrading.
 
-Run python -m unittest test_app inside backend. Browser tests use Playwright Chromium with a synthetic provider and temporary database. Screenshots contain test data only.
+Run the unit tests listed in README.md inside backend. Browser tests use Playwright Chromium with a synthetic provider and temporary database. Screenshots contain test data only.
 
 ## Windows trial
 
@@ -23,3 +23,17 @@ On a new mission, choose **Тэмүүлэн ажлыг хуваарилна** an
 The dashboard shows assignments, addressed messages and shared notes. These persist alongside each completed draft. Agents receive their own inbox, earlier notes and draft excerpts for the same mission. Messages are sequential. A note is model-generated context, not a verified fact. There is no cross-mission recall, external communication or tool access. The local model must support structured JSON responses. Invalid assignments or a missing model block work. Retry after fixing the cause. The in-app demo uses scripted replies.
 
 For local model tags ending in :0.5b, the coordinator selects at most two specialists. Compact drafts and notes help the smaller model complete structured responses within its generation limit.
+
+## Quality and speed
+
+**Full or quick.** Full runs every specialist in the team. Quick runs four or five steps: the coordinator, the key specialists and Сүлд. Creative teams keep the Сондор checkpoint in both.
+
+**Request changes.** At the creative checkpoint or final review, open a draft, choose **Засвар хүсэх** and say what to change. That agent writes a new version. At final review Сүлд then checks again. Earlier versions stay available for download. A delegated plan itself cannot be changed; submit a new mission.
+
+**Audit corrections.** In full mode, the first Сүлд audit can send up to two drafts back once, then audits again. This adds up to three model calls. Quick mode skips it.
+
+**Cut-off drafts.** When the model reaches its length limit, Aka asks it to continue once. A draft that is still cut off is marked **Дутуу ноорог**.
+
+**Shorter handoffs.** Agents receive your full brief and a digest of each earlier draft, with prompts kept to about 8,000 characters. Full drafts stay stored. Digests can miss details, so check the final drafts yourself.
+
+**Choosing a model.** Install two or three local models in Ollama, then run `python benchmark.py MODEL MODEL` inside backend. It uses a temporary database and writes benchmark-results.md with times, completeness and every draft. Judge the Mongolian writing yourself. Ollama cloud models are never offered or used.

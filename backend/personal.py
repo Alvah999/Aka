@@ -1,9 +1,10 @@
 """Local owner console. Never accept action instructions from generated text."""
 import os,uuid,json,threading,time,hashlib
-from datetime import datetime,timezone,timedelta
-from typing import Literal
+from datetime import date as date_type,datetime,timezone,timedelta
+from decimal import Decimal
+from typing import Annotated,Literal
 from pathlib import Path
-from fastapi import APIRouter,HTTPException,Request
+from fastapi import APIRouter,HTTPException,Query,Request
 from fastapi.responses import FileResponse,Response
 from pydantic import BaseModel,Field
 from storage import db
@@ -15,12 +16,19 @@ UB=timezone(timedelta(hours=8))
 
 def init():
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         c.execute("""CREATE TABLE IF NOT EXISTS social_jobs(
             id TEXT PRIMARY KEY, week TEXT, due BIGINT, platform TEXT, account TEXT,
             label TEXT, title TEXT, caption TEXT, visibility TEXT, kids INTEGER,
             digest TEXT, state TEXT, receipt TEXT)""")
         c.execute("""CREATE TABLE IF NOT EXISTS mail_reviews(
             id TEXT PRIMARY KEY, expires BIGINT, state TEXT)""")
+        # Amounts are whole mungu (1/100 tugrik), so totals never pick up rounding errors.
+        c.execute("""CREATE TABLE IF NOT EXISTS cash_entries(
+            id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, amount BIGINT NOT NULL,
+            category TEXT NOT NULL, note TEXT NOT NULL, created BIGINT NOT NULL)""")
+        c.execute("CREATE INDEX IF NOT EXISTS cash_entries_day_idx ON cash_entries(day)")
+        c.execute("CREATE INDEX IF NOT EXISTS social_jobs_due_idx ON social_jobs(state,due)")
 
 def directory():
     root=Path(os.environ.get("AKA_MEDIA_DIR",Path.home()/".aka-command"/"media"))
@@ -167,11 +175,93 @@ def tick(now):
         c.execute("UPDATE social_jobs SET state=?,receipt=? WHERE id=?",(state,receipt,job["id"]))
         event(c,"post_"+state,job["id"])
 
+def recover():
+    """A send interrupted by a shutdown has an unknown result. Ask the owner, never resend."""
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        for row in c.execute("SELECT id FROM social_jobs WHERE state='sending'").fetchall():
+            c.execute("UPDATE social_jobs SET state='verify_before_retry' WHERE id=?",(row["id"],))
+            event(c,"post_verify_before_retry",row["id"])
+
 def scheduler():
     while True:
         try:tick(int(time.time()))
         except Exception:pass
         time.sleep(10)
+
+class Entry(BaseModel):
+    day:date_type
+    kind:Literal["income","expense"]
+    amount:str=Field(min_length=1,max_length=30)
+    category:str=Field(default="",max_length=40)
+    note:str=Field(default="",max_length=200)
+
+@router.post("/entries")
+def add_entry(e:Entry):
+    try:amount=int(finance.money(e.amount)*100)
+    except Exception:amount=0
+    if not 0<amount<=10**15:raise HTTPException(422,"Дүнг зөвхөн эерэг тоогоор бичнэ үү. Жишээ нь 50000 эсвэл 50,000")
+    key=uuid.uuid4().hex
+    with db() as c:
+        c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(key,e.day.isoformat(),e.kind,amount,e.category.strip() or "Бусад",e.note.strip(),time.time_ns()))
+        event(c,"entry_added",key)
+    return {"id":key}
+
+Month=Annotated[str,Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
+WAITING=("approval","creative_approval","review","blocked","failed")
+PROBLEMS=("verify_before_retry","missed","check_account","media_changed")
+
+@router.get("/dashboard")
+def dashboard(month:Month):
+    """One read-only summary: six months of typed entries, missions waiting for the owner, and posts."""
+    last=int(month[:4])*12+int(month[5:])-1
+    months=[f"{n//12:04}-{n%12+1:02}" for n in range(last-5,last+1)]
+    now=int(time.time())
+    def marks(values):return ",".join("?" for _ in values)
+    with db() as c:
+        c.execute("BEGIN")
+        sums={(r["month"],r["kind"]):int(r["total"]) for r in c.execute(
+            "SELECT substr(day,1,7) AS month,kind,SUM(amount) AS total FROM cash_entries WHERE day>=? AND day<=? GROUP BY substr(day,1,7),kind",
+            (months[0]+"-01",month+"-31"))}
+        spent=[(r["category"],int(r["total"])) for r in c.execute(
+            "SELECT category,SUM(amount) AS total FROM cash_entries WHERE kind='expense' AND day>=? AND day<=? GROUP BY category ORDER BY total DESC,category",
+            (month+"-01",month+"-31"))]
+        counts={r["status"]:r["total"] for r in c.execute("SELECT status,count(*) AS total FROM missions GROUP BY status")}
+        waiting=[dict(r) for r in c.execute("SELECT substr(brief,1,120) AS brief,status FROM missions WHERE status IN ("+marks(WAITING)+") ORDER BY created DESC,id LIMIT 5",WAITING)]
+        posts=[dict(r) for r in c.execute("SELECT title,platform,due,state FROM social_jobs WHERE state IN ('draft','scheduled') AND due>=? AND due<? ORDER BY due LIMIT 5",(now,now+7*86400))]
+        drafts=c.execute("SELECT count(*) FROM social_jobs WHERE state='draft' AND due>=?",(now,)).fetchone()[0]
+        problems=[dict(r) for r in c.execute("SELECT title,platform,due,state FROM social_jobs WHERE state IN ("+marks(PROBLEMS)+") AND due>=? ORDER BY due DESC LIMIT 5",(*PROBLEMS,now-7*86400))]
+    def text(n):return str(Decimal(n)/100)
+    shown=spent[:5]
+    rest=sum(n for _,n in spent[5:])
+    return dict(
+        months=[dict(month=m,income=text(sums.get((m,"income"),0)),expense=text(sums.get((m,"expense"),0))) for m in months],
+        categories=[dict(name=k,amount=text(n)) for k,n in shown]+([dict(name="Бусад ангилал",amount=text(rest))] if rest else []),
+        missions=dict(waiting=waiting,waiting_total=sum(counts.get(s,0) for s in WAITING),
+                      active=counts.get("queued",0)+counts.get("running",0),completed=counts.get("completed",0)),
+        posts=dict(upcoming=posts,drafts=drafts,problems=problems))
+
+@router.get("/entries")
+def entries(month:Month):
+    with db() as c:
+        rows=[dict(r) for r in c.execute("SELECT id,day,kind,amount,category,note FROM cash_entries WHERE day>=? AND day<=? ORDER BY day DESC,created DESC",(month+"-01",month+"-31"))]
+    totals={"income":{},"expense":{}}
+    for r in rows:
+        group=totals[r["kind"]]
+        group[r["category"]]=group.get(r["category"],0)+r["amount"]
+    def text(n):return str(Decimal(n)/100)
+    def ranked(group):return [dict(name=k,amount=text(v)) for k,v in sorted(group.items(),key=lambda x:-x[1])]
+    plus,minus=(sum(totals[k].values()) for k in ("income","expense"))
+    return dict(month=month,incoming=text(plus),outgoing=text(minus),net=text(plus-minus),
+                income=ranked(totals["income"]),expense=ranked(totals["expense"]),
+                items=[dict(r,amount=text(r["amount"])) for r in rows])
+
+@router.post("/entries/{key}/delete")
+def delete_entry(key:str):
+    with db() as c:
+        if not c.execute("DELETE FROM cash_entries WHERE id=?",(key,)).rowcount:raise HTTPException(404,"Бичилт олдсонгүй")
+        event(c,"entry_deleted",key)
+    return {"ok":True}
 
 @router.post("/statement")
 async def statement(request:Request,date:int,credit:int=0,debit:int=0,amount:int=0,description:int=0,skip:int=1):

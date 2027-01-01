@@ -13,9 +13,12 @@ def main():
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
-    from local_ai import LocalOnly
+    from local_ai import LocalOnly, Unavailable
     if not args.demo:
-        models = LocalOnly().models()
+        try:
+            models = LocalOnly().models()
+        except Unavailable:
+            raise SystemExit("Ollama is not running. Open Ollama, wait a moment, then start again. Choose D for the demo.") from None
         if not models:
             raise SystemExit("Install a local Ollama model first.")
         for i, name in enumerate(models):
@@ -48,20 +51,16 @@ def main():
             return dict(draft="Демо ноорог",message="Демо мессеж",memory="Демо тэмдэглэл")
         def generate(self, model, instructions, context):
             time.sleep(0.8)
-            return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + instructions.split("гарга. ",1)[-1]
+            return "Демо горим. AI ажиллахгүй. Агентын үүрэг — " + context.rsplit("Таны үүрэг. ",1)[-1].split("\n")[0]
     provider = Demo() if args.demo else LocalOnly()
     server = uvicorn.Server(uvicorn.Config(app.app,host="127.0.0.1",port=8000))
     def work():
         while not server.started:
             time.sleep(.1)
-        with app.db() as c:
-            c.execute("UPDATE missions SET status='blocked' WHERE status='running'")
         print("Owner token for this session:", token, flush=True)
         if not args.no_browser:
-            webbrowser.open("http://127.0.0.1:8000/")
-        while not server.should_exit:
-            if not worker.run_once(provider):
-                time.sleep(.5)
+            webbrowser.open("http://127.0.0.1:8000/#key="+token) # A fragment is never sent over the network.
+        worker.loop(provider, lambda: time.sleep(.5), lambda: server.should_exit)
     threading.Thread(target=work,daemon=True).start()
     server.run()
 

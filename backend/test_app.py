@@ -1,13 +1,13 @@
 import os,tempfile,unittest
 from fastapi.testclient import TestClient
-import app
+import app,testing_db
 class TestFlow(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         os.environ["AKA_DB"]=self.tmp.name+"/test.db"
         os.environ["AKA_OWNER_TOKEN"]="test-only"
         os.environ["AKA_EXECUTION_MODE"]="test"
-        app.init()
+        testing_db.reset()
         self.c=TestClient(app.app)
         self.h={"Authorization":"Bearer test-only"}
     def tearDown(self): self.tmp.cleanup()
@@ -46,7 +46,8 @@ class TestFlow(unittest.TestCase):
     def test_download_scope(self):
         m=self.c.post("/api/missions",json={"brief":"test artifact download"},headers=self.h).json()["id"]
         with app.db() as c:
-            aid=c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэмүүлэн","Монгол текст")).lastrowid
+            c.execute("INSERT INTO artifacts(mission,agent,content) VALUES(?,?,?)",(m,"Тэмүүлэн","Монгол текст"))
+            aid=c.execute("SELECT MAX(id) FROM artifacts").fetchone()[0]
         path=f"/api/missions/{m}/artifacts/{aid}/download"
         self.assertEqual(self.c.get(path).status_code,401)
         r=self.c.get(path,headers=self.h)

@@ -1,14 +1,17 @@
-<!doctype html><html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AKA OS · Хувийн төв</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f6f6fb;color:#26233d;font:15px/1.55 "Segoe UI",Arial,sans-serif}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:white;padding:17px 5%;border-bottom:1px solid #e7e5ef}a{color:#6244ce;text-decoration:none;font-weight:700}main{width:min(1120px,94%);margin:30px auto}button,input,select,textarea{font:inherit;color:inherit;max-width:100%;padding:10px 13px;border:1px solid #deddea;border-radius:12px;background:white}button{cursor:pointer;font-weight:600}button:hover{border-color:#7156ce}button:disabled{opacity:.55;cursor:wait}input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}label{display:block;margin:13px 0}textarea{resize:vertical;min-height:105px}button.primary,.on{color:white;background:#6444d8;border-color:#6444d8}h1,h2,h3,p{margin:0 0 12px}h1{font-size:29px;letter-spacing:-1px}h2{font-size:20px}h3{font-size:16px}.box{background:white;border:1px solid #e6e5ee;border-radius:20px;padding:22px;min-width:0;margin-bottom:16px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}small,.muted{color:#66647b;font-size:13px}.pill{background:#eeebff;color:#5438b0;padding:6px 11px;border-radius:15px;font-size:13px}nav{margin:18px 0}.banner{color:#fff;background:radial-gradient(ellipse at top right,#9274ed,transparent 58%),#32255f;border-radius:22px;padding:24px;margin-bottom:18px}.banner p{margin:0}#error{position:sticky;top:0;z-index:5;background:#fff0df;color:#7a341c;padding:12px}#error:empty,[hidden]{display:none!important}.row>*{min-width:0}.row>label{flex:1;min-width:100px}video{display:block;max-width:100%;max-height:340px;margin:12px auto;background:#17142d;border-radius:15px}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}.post{border-top:1px solid #e8e6ef;padding:14px 0}.post:first-child{border:0}input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#6644da}.metric{font-size:21px;font-weight:650}.spacer{flex:1}#login{max-width:440px;margin:10vh auto}@media(max-width:740px){.grid{grid-template-columns:minmax(0,1fr);gap:0}main{margin-top:16px}.box{padding:16px}nav button{font-size:13px;padding:8px}.banner{padding:18px}}
-</style>
-<header><a href="/">← AKA OS</a><b>Хувийн төв</b><div class="spacer"></div><span id="mode" class="pill">Түгжээтэй</span><button id="exit" hidden>Гарах</button></header>
-<main><div id="error" role="alert"></div>
-<form class="box" id="login"><h1>Хувийн төв</h1><label>Эзэмшигчийн түлхүүр<input type="password" id="token" autocomplete="off" required></label><button class="primary">Нэвтрэх</button></form>
+<!doctype html>
+<html lang="mn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AKA OS</title>
+<link rel="stylesheet" href="/static/style.css">
+<header></header>
+<div id="error" role="alert"></div>
+<main>
+<form class="box" id="login"><h1>Тавтай морил</h1><p class="muted">Терминалд гарсан түлхүүрээ оруулна уу.</p><label>Эзэмшигчийн түлхүүр<input type="password" id="token" autocomplete="off" required></label><button class="primary">Нэвтрэх</button></form>
 <div id="console" hidden>
-<nav><button class="on" data-tab="studio">Контент</button><button data-tab="calendar">7 хоногийн хуваарь</button><button data-tab="finance">Санхүү</button><button data-tab="mail">Gmail</button></nav>
-<section id="studio"><div class="banner"><h1>Бүтээлч студи</h1><p>Дөлгөөн, Уянга болон Энхжинтэй хамт контентоо бэлтгээрэй.</p></div>
+<section id="summary"><input type="month" id="sumMonth" aria-label="Сар">
+<div id="sumMoney"></div>
+<div class="pair"><div class="box"><h3>Хүлээж буй ажил</h3><div id="sumMissions" class="fill-height"></div><button class="link" data-go="missions">Даалгавар</button></div>
+<div class="box"><h3>Ойрын 7 хоног</h3><div id="sumPosts" class="fill-height"></div><button class="link" data-go="calendar">Хуваарь</button></div></div></section>
+<section id="studio" hidden><div class="title"><h1>Бүтээлч студи</h1><p>Дөлгөөн, Уянга болон Энхжинтэй хамт контентоо бэлтгээрэй.</p></div>
 <div class="grid"><div class="box"><h2>01 &nbsp; Бичвэр ба видео</h2>
 <label>Төрөл<select id="kind"><option value="tech">Технологийн видео</option><option value="info">Мэдээллийн пост</option><option value="lyrics">Дууны үг · LRC</option></select></label>
 <label>Гарчиг<input id="title" maxlength="100" placeholder="AKA OS хэрхэн ажилладаг вэ?"></label>
@@ -26,22 +29,29 @@
 <label>Нийтлэх цаг · Улаанбаатар (UTC+8)<input id="date" type="datetime-local"></label>
 <p class="muted" id="routing"></p><button class="primary" id="add">Хуваарьт нэмэх</button>
 <p style="margin-top:14px" class="muted">Долоо хоногийн хуваарийг баталсны дараа л ажиллана. Компьютер болон AKA OS ажиллаж байх шаардлагатай.</p></div></div></section>
-<section id="calendar" hidden><div class="row"><h1>Нийтлэх хуваарь</h1><div class="spacer"></div><button id="refresh">Шинэчлэх</button></div>
-<p class="muted">Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p>
+<section id="calendar" hidden><div class="title"><h1>Нийтлэх хуваарь</h1><p>Улаанбаатарын цаг. Сонгосон бичлэг, данс, харагдац, тайлбар, цагийг шалгана уу. 15 минутаас хэтэрвэл автоматаар алгасна.</p><button id="refresh" style="margin-top:12px">Шинэчлэх</button></div>
 <div id="weeks"></div></section>
-<section id="finance" hidden><div class="banner"><h1>Арвижих · Санхүү</h1><p>Хуулгаас орлого, зарлага, мөнгөн урсгалаа шалгаарай. Зөвхөн төгрөгийн данс.</p></div>
+<section id="finance" hidden><div class="title"><h1>Арвижих · Санхүү</h1><p>Орлого, зарлагаа гараар бичиж, сарын дүнгээ хараарай. Зөвхөн төгрөг.</p></div>
+<div class="grid"><form class="box" id="entry"><h2>Орлого, зарлага бичих</h2>
+<label>Төрөл<select id="entryKind"><option value="expense">Зарлага</option><option value="income">Орлого</option></select></label>
+<label>Дүн · ₮<input id="entryAmount" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="50,000" required></label>
+<label>Огноо<input id="entryDay" type="date" required></label>
+<label>Ангилал<input id="entryCategory" list="categories" maxlength="40" placeholder="Бусад"></label><datalist id="categories"></datalist>
+<label>Тайлбар<input id="entryNote" maxlength="200"></label>
+<button class="primary" style="margin-top:14px">Нэмэх</button></form>
+<div class="box"><div class="row"><h2>Сарын дүн</h2><div class="spacer"></div><input type="month" id="month" aria-label="Сар" style="width:auto"></div><div id="ledger"></div></div></div>
+<h2 style="margin:22px 0 4px;text-align:center">Нэмэлт · Банкны хуулга шалгах</h2><p class="muted" style="text-align:center">Хуулгын дүн дээрх бичилтэд нэмэгдэхгүй.</p>
 <div class="grid"><div class="box"><label>Банк<select id="bank"><option>TDB</option><option>Khan Bank</option></select></label>
 <label>iPhone-оос шилжүүлсэн XLSX эсвэл UTF-8 CSV<input type="file" id="statement" accept=".csv,.xlsx"></label>
 <p class="muted">Баганын дугаарыг A = 1, B = 2 гэж оруулна. Ашиглахгүй баганад 0 оруулна уу. Дүн эсвэл Орлого, Зарлага гэсэн хоёр баганыг сонгоно.</p>
 <div class="row"><label>Эхэнд алгасах мөр<input type="number" id="skip" min="0" value="1"></label><label>Огноо<input type="number" id="day" min="1" value="1"></label><label>Гүйлгээний утга<input type="number" id="desc" min="0" value="2"></label></div>
 <div class="row"><label>Дүн (+/−)<input type="number" id="amount" value="3" min="0"></label><label>Орлого<input type="number" id="credit" value="0" min="0"></label><label>Зарлага<input type="number" id="debit" value="0" min="0"></label></div>
 <button id="parse" class="primary">Тооцоолох</button> <button id="sync">iCloud · Сүүлийн хуулга</button></div><div class="box"><h2>Хуулгын тойм</h2><div id="totals">Файлыг дотоод сервер түр боловсруулна. Агентын санах ойд орохгүй.</div></div></div></section>
-<section id="mail" hidden><div class="banner"><h1>Тэмүүлэн · Gmail</h1><p>Сүүлийн 10 захидлын хэсгийг уншина. Архивлах эсвэл хариу илгээх бүрд та батална.</p></div>
-<button id="inbox">Захидал унших</button> <span id="address"></span><div id="messages" style="margin-top:14px"></div></section>
+<section id="mail" hidden><div class="title"><h1>Тэмүүлэн · Gmail</h1><p>Сүүлийн 10 захидлын хэсгийг уншина. Архивлах эсвэл хариу илгээх бүрд та батална.</p></div>
+<div class="row center"><button id="inbox" class="primary">Захидал унших</button><span id="address"></span></div><div id="messages" style="margin-top:14px"></div></section>
 </div></main>
+<script src="/static/shell.js"></script>
 <script>
-const $=id=>document.getElementById(id)
-const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 let token='',state,media,link
 const ub=t=>new Date((t+28800)*1000).toISOString().slice(0,16)
 async function api(url,body,blob=false){
@@ -52,10 +62,12 @@ async function api(url,body,blob=false){
 }
 async function run(fn){$('error').textContent='';document.querySelectorAll('button').forEach(b=>b.disabled=true)
  try{await fn()}catch(e){$('error').textContent=e.message}finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}}
-function tab(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));if(id==='calendar')display()}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab))
+const openTab=id=>tab(id)
+function tab(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);mark(id);if(id==='calendar')display();if(id==='finance')run(loadEntries);if(id==='summary')run(loadSummary)}
+$('tools').innerHTML='<span id="mode" class="pill"></span><button id="exit">Гарах</button>'
 $('exit').onclick=()=>location.reload()
-$('login').onsubmit=e=>{e.preventDefault();token=$('token').value.trim();$('token').value='';run(async()=>{await refresh();$('login').hidden=true;$('console').hidden=$('exit').hidden=false;routes()})}
+async function enter(){await refresh();$('login').hidden=true;$('console').hidden=$('tabs').hidden=$('tools').hidden=false;routes();const want=arrived.get('tab');tab(document.querySelector('section#'+(/^[a-z]+$/.test(want)?want:'none'))?want:'summary')}
+$('login').onsubmit=e=>{e.preventDefault();token=$('token').value.trim();$('token').value='';run(enter)}
 async function refresh(){state=await api('overview');$('mode').textContent=state.stopped?'Түр зогссон':state.live?'Гадаад үйлдэл нээлттэй':'Дотоод горим';display()}
 $('refresh').onclick=()=>run(refresh)
 $('date').value=ub(Date.now()/1000+86400).slice(0,11)+'20:00'
@@ -106,6 +118,58 @@ function display(){
   $('weeks').append(box)
  }
 }
+const tugrik=n=>Number(n).toLocaleString('mn-MN')+' ₮'
+function categories(){$('categories').innerHTML=($('entryKind').value==='income'?['Цалин','Борлуулалт','Үйлчилгээний орлого','Бусад']:['Хүнс','Тээвэр','Түрээс','Үйлчилгээ','Цалин','Татвар','Бусад']).map(c=>'<option value="'+c+'">').join('')}
+$('entryKind').onchange=categories;categories()
+$('entryDay').value=ub(Date.now()/1000).slice(0,10);$('month').value=$('sumMonth').value=$('entryDay').value.slice(0,7)
+async function loadEntries(){
+ if(!$('month').value)return
+ const r=await api('entries?month='+$('month').value),group=(name,list)=>list.length?'<h3>'+name+'</h3>'+list.map(c=>'<p>'+esc(c.name)+' · '+tugrik(c.amount)+'</p>').join(''):''
+ $('ledger').innerHTML='<p>Орлого '+tugrik(r.incoming)+'<br>Зарлага '+tugrik(r.outgoing)+'</p><div class="metric" id="net">Цэвэр урсгал '+tugrik(r.net)+'</div>'+group('Орлого',r.income)+group('Зарлага',r.expense)+(r.items.length?'<h3>Бичилтүүд</h3>':'<p class="muted">Энэ сард бичилт алга.</p>')+
+  r.items.map(i=>'<div class="row entry" style="margin:8px 0"><span>'+esc(i.day)+' · '+esc(i.category)+(i.note?' · '+esc(i.note):'')+'</span><div class="spacer"></div><b>'+(i.kind==='income'?'+':'−')+tugrik(i.amount)+'</b><button type="button" data-delete="'+esc(i.id)+'">Устгах</button></div>').join('')
+}
+$('month').onchange=()=>run(loadEntries)
+$('entry').onsubmit=e=>{e.preventDefault();run(async()=>{
+ await api('entries',{kind:$('entryKind').value,amount:$('entryAmount').value,day:$('entryDay').value,category:$('entryCategory').value,note:$('entryNote').value})
+ $('month').value=$('entryDay').value.slice(0,7);$('entryAmount').value=$('entryNote').value='';await loadEntries();$('entryAmount').focus()
+})}
+$('ledger').onclick=e=>{const b=e.target.closest('[data-delete]');if(b&&confirm('Энэ бичилтийг бүрмөсөн устгах уу?'))run(async()=>{await api('entries/'+b.dataset.delete+'/delete',{});await loadEntries()})}
+const missionStates={approval:'Эхлүүлэх зөвшөөрөл',creative_approval:'Чиглэл батлах',review:'Эцсийн хяналт',blocked:'AI хүлээж байна',failed:'Алдаа гарсан'}
+const postStates={draft:'Батлаагүй',scheduled:'Товлосон',verify_before_retry:'Платформоо шалгах',missed:'Хугацаа өнгөрсөн',check_account:'Данс шалгах',media_changed:'Видео өөрчлөгдсөн'}
+const compact=n=>n>=1e9?+(n/1e9).toFixed(1)+' тэрбум':n>=1e6?+(n/1e6).toFixed(1)+' сая':n>=1e4?+(n/1e3).toFixed(1)+' мянга':n.toLocaleString('mn-MN')
+const monthName=m=>m.slice(0,4)+' оны '+Number(m.slice(5))+'-р сар'
+function change(now,before){if(!before)return'';const p=Math.round((now-before)/before*100);return 'Өмнөх сараас '+(p>0?'+':p<0?'−':'')+Math.abs(p)+'%'}
+const item=(text,label,warn)=>'<div class="item"><span title="'+esc(text)+'">'+esc(text)+'</span><span class="pill'+(warn?' warn':'')+'">'+(warn?'⚠ ':'')+esc(label)+'</span></div>'
+async function loadSummary(){
+ if(!$('sumMonth').value)return
+ const s=await api('dashboard?month='+$('sumMonth').value),m=s.missions,p=s.posts
+ const list=(items,empty)=>(items.slice(0,3).join('')||'<p class="muted">'+empty+'</p>')
+ const more=n=>n>0?'<p class="muted">Өөр '+n+'</p>':''
+ $('sumMissions').innerHTML=list(m.waiting.map(x=>item(x.brief,missionStates[x.status],['blocked','failed'].includes(x.status))),'Хүлээж буй ажил алга')+more(m.waiting_total-Math.min(3,m.waiting.length))
+ const posts=[...p.problems.map(x=>item(x.title,postStates[x.state],true)),...p.upcoming.map(x=>item(ub(x.due).slice(5).replace('T',' ')+' · '+x.title,postStates[x.state]))]
+ $('sumPosts').innerHTML=list(posts,'Нийтлэл алга')+more(posts.length-3)
+ const rows=s.months.map(x=>({month:x.month,income:Number(x.income),expense:Number(x.expense)})),now=rows[5],before=rows[4],net=now.income-now.expense
+ const tile=(name,value,note,id)=>'<div class="box">'+name+'<b'+(id?' id="'+id+'"':'')+'>'+value+' ₮</b><small>'+(note||'&nbsp;')+'</small></div>'
+ const tiles='<div class="tiles">'+tile('Орлого',compact(now.income),change(now.income,before.income))+tile('Цэвэр урсгал',(net<0?'−':'')+compact(Math.abs(net)),$('sumMonth').value===ub(Date.now()/1000).slice(0,7)?'Сар дуусаагүй':'','sumNet')+tile('Зарлага',compact(now.expense),change(now.expense,before.expense))+'</div>'
+ if(!rows.some(r=>r.income||r.expense)){$('sumMoney').innerHTML=tiles+'<div class="box empty"><h3>Бичилт алга</h3><button class="link" data-go="finance">Орлого, зарлага бичих</button></div>';return}
+ const top=Math.max(...s.categories.map(c=>Number(c.amount)))
+ $('sumMoney').innerHTML=tiles+'<div class="pair"><div class="box"><h3>Сүүлийн 6 сар</h3><div class="fill-height"><div class="legend"><small><span class="key income"></span>Орлого</small><small><span class="key expense"></span>Зарлага</small></div><div class="chart" id="sumChart"></div></div><details><summary>Хүснэгт</summary><table><tr><th>Сар</th><th>Орлого</th><th>Зарлага</th><th>Зөрүү</th></tr>'+rows.map(r=>'<tr><td>'+r.month+'</td><td>'+tugrik(r.income)+'</td><td>'+tugrik(r.expense)+'</td><td>'+tugrik(r.income-r.expense)+'</td></tr>').join('')+'</table></details></div>'+
+ '<div class="box"><h3>Зарлагын ангилал</h3><div class="fill-height bars">'+(s.categories.map(c=>{const n=Number(c.amount);return '<div class="bar" title="'+esc(c.name)+' · '+tugrik(n)+'"><div><span>'+esc(c.name)+'</span><span>'+compact(n)+' ₮</span></div><span class="fill expense" style="width:'+100*n/top+'%"></span></div>'}).join('')||'<p class="muted">Зарлага алга</p>')+'</div><button class="link" data-go="finance">Орлого, зарлага бичих</button></div></div>'
+ drawMonths(rows)
+}
+function drawMonths(rows){
+ const W=Math.max(300,$('sumChart').clientWidth||520),H=230,left=58,base=H-28,top=16,peak=Math.max(...rows.flatMap(r=>[r.income,r.expense]))
+ const unit=10**Math.floor(Math.log10(peak/3||1)),step=[1,2,2.5,5,10].map(k=>k*unit).find(k=>k*3>=peak)
+ const y=v=>base-(base-top)*v/(step*3),slot=(W-left)/rows.length,w=Math.min(24,slot/2-5)
+ const column=(x,v,color)=>{const h=base-y(v),r=Math.min(4,h);return v?'<path fill="'+color+'" d="M'+x+' '+base+'v'+-(h-r)+'q0 '+-r+' '+r+' '+-r+'h'+(w-2*r)+'q'+r+' 0 '+r+' '+r+'v'+(h-r)+'z"/>':''}
+ $('sumChart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="group" aria-label="Сүүлийн 6 сарын орлого, зарлага">'+[0,1,2,3].map(i=>'<line x1="'+left+'" x2="'+W+'" y1="'+y(i*step)+'" y2="'+y(i*step)+'" stroke="#e8e6ef"/><text x="'+(left-8)+'" y="'+(y(i*step)+4)+'" text-anchor="end">'+compact(i*step)+'</text>').join('')+
+ rows.map((r,i)=>{const x=left+i*slot,c=x+slot/2;return '<g class="slot" tabindex="0" role="img" data-i="'+i+'" aria-label="'+r.month+': Орлого '+tugrik(r.income)+', Зарлага '+tugrik(r.expense)+'"><rect class="hit" x="'+x+'" y="'+top+'" width="'+slot+'" height="'+(H-top)+'" rx="8"/>'+column(c-w-1,r.income,'#6444d8')+column(c+1,r.expense,'#eb6834')+'<text x="'+c+'" y="'+(H-9)+'" text-anchor="middle">'+Number(r.month.slice(5))+(slot<56?'':'-р сар')+'</text></g>'}).join('')+'</svg><div id="tip" hidden></div>'
+ const tip=$('tip'),show=e=>{const g=e.target.closest('.slot');if(!g)return hide();const r=rows[g.dataset.i];tip.innerHTML=monthName(r.month)+'<br><i class="income"></i><b>'+tugrik(r.income)+'</b> Орлого<br><i class="expense"></i><b>'+tugrik(r.expense)+'</b> Зарлага<br><b>'+tugrik(r.income-r.expense)+'</b> Зөрүү';tip.hidden=false
+  const max=$('sumChart').clientWidth-tip.offsetWidth;tip.style.left=Math.max(0,Math.min(max,(left+(+g.dataset.i+.5)*slot)*$('sumChart').clientWidth/W-tip.offsetWidth/2))+'px';tip.style.top='-34px'},hide=()=>{tip.hidden=true}
+ const svg=$('sumChart').firstChild;svg.onpointermove=show;svg.addEventListener('focusin',show);svg.addEventListener('focusout',hide);svg.onpointerleave=hide
+}
+$('sumMonth').onchange=()=>run(loadSummary)
+$('summary').onclick=e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)}
 function calculate(sync){return run(async()=>{
  const file=$('statement').files[0];if(!file&&!sync)throw Error('Файл оруулна уу.')
  $('totals').textContent=''
@@ -137,4 +201,5 @@ async function loadMail(){
  }
 }
 $('inbox').onclick=()=>run(loadMail)
+if(arrived.get('key')){token=arrived.get('key');run(enter)}
 </script></html>
