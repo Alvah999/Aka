@@ -101,6 +101,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
     expect(page.locator("#detail .hero")).to_contain_text("Дууссан")
     # Full mission: the auditor sends one draft back once. Coordinator picks people.
     order(page, "Шинэ брэндийн стратеги бич", team="brand", speed="full", autonomy="aka")
+    # With a finished task open, the office still points at the one that waits for the owner.
+    page.locator("#list .mission", has_text="Савлагааны").click(); page.click('[data-tab="office"]')
+    expect(page.locator("#now")).to_contain_text("Дууссан"); fits(page); page.click("#now [data-open]")
+    expect(page.locator("#now")).to_contain_text("Шинэ брэндийн"); expect(page.locator("#now [data-open]")).to_have_count(0)
+    page.click('[data-tab="missions"]')
     page.locator("#detail").get_by_role("button", name="Ажил эхлүүлэх").click()
     page.locator("#detail").get_by_role("button", name="Чиглэл батлах").click()
     page.locator("#detail").get_by_role("button", name="Дуусгах").wait_for()
