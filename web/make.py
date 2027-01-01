@@ -16,7 +16,7 @@ SEARCH = ("AKA OS is a private office of AI employees in Mongolian. The owner gi
           "drafts, watches a 3D office, and keeps typed income, expenses and a content plan. Also called an AI agent dashboard.")
 STYLE = """
 body{color-scheme:light}
-#render,#hint,#save,#preview,label:has(#file),label:has(#file)+small,label:has(#delivery),[data-watch],[data-file="brief.svg"],.server{display:none!important}
+#render,#hint,#save,#preview,label:has(#file),label:has(#file)+small,label:has(#delivery),[data-watch],[data-file="brief.svg"],.bank{display:none!important}
 #waiting{text-align:center;margin:18vh auto}
 """
 # The page reloads when a new version is published. This puts typed text back.
@@ -60,14 +60,10 @@ def build(out):
         ("!media||!$('title')", "!$('title')"), ("Видео, гарчиг, цаг сонгоно уу.", "Гарчиг, цаг оруулна уу."),
         ("a.href=URL.createObjectURL(new Blob([[", "const blob=(new Blob([["),
         ("a.download='AKA.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)", "await save('AKA.ics',blob)"),
-        ("$('ledger').onclick=e=>{", "$('ledger').onclick=async e=>{"), ("confirm(", "await ask("),
+        ("confirm(", "await ask("),
         ("if(arrived.get('key')){token=arrived.get('key');run(enter)}", "return id=>run(async()=>{await refresh();routes();tab(id)})"))
     personal = re.sub(r"^async function enter\(\).*\n", "", personal, count=1, flags=re.M)
-    desk = swap(desk, ('<div id="console" hidden>', '<div id="console" hidden>'),
-        ('<h2 style="margin:22px 0 4px;text-align:center">Нэмэлт', '<h2 class="server">Нэмэлт'),
-        ('<p class="muted" style="text-align:center">Хуулгын', '<p class="server">Хуулгын'),
-        ('<div class="grid"><div class="box"><label>Банк', '<div class="grid server"><div class="box"><label>Банк'),
-        ("01 &nbsp; Бичвэр ба видео", "01 &nbsp; Бичвэр"), ("Технологийн видео</option>", "Видеоны зохиол</option>"),
+    desk = swap(desk, ("01 &nbsp; Бичвэр ба видео", "01 &nbsp; Бичвэр"), ("Технологийн видео</option>", "Видеоны зохиол</option>"),
         ('<option value="lyrics">Дууны үг · LRC</option>', ""), ("YouTube · видео", "YouTube"), ("TikTok · ноорог", "TikTok"),
         ("Instagram Personal · гараар", "Instagram"),
         ("Долоо хоногийн хуваарийг баталсны дараа л ажиллана. Компьютер болон AKA OS ажиллаж байх шаардлагатай.", "Нийтлэлээ та өөрөө нийтэлнэ. Хуваариас календарьтаа нэмж сануулга тавиарай."),

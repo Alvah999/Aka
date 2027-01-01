@@ -150,14 +150,17 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, sync_playwr
     page.locator("#detail").get_by_role("button", name="Дуусгах").wait_for(timeout=60000)
     # Typed money: kept, added up, shown in the dashboard, removed only after a question, never sent to Claude.
     seen = len(calls(page))
-    page.click('[data-tab="finance"]'); page.fill("#entryAmount", "50,000"); page.fill("#entryCategory", "Хүнс"); page.fill("#entryNote", "нууц-тэмдэглэл"); page.click("#entry .primary")
+    page.click('[data-tab="finance"]'); page.evaluate("document.getElementById('more').open=true"); page.type("#entryAmount", "50000"); expect(page.locator("#entryAmount")).to_have_value("50,000"); page.fill("#entryNote", "нууц-тэмдэглэл"); page.click("[data-category=Хүнс]")
     expect(page.locator("#net")).to_contain_text("50")
-    page.fill("#entryAmount", "5,00"); page.click("#entry .primary"); expect(page.locator("#error")).to_contain_text("50,000")
-    page.select_option("#entryKind", "income"); page.fill("#entryAmount", "1200000.5"); page.click("#entry .primary"); expect(page.locator(".entry")).to_have_count(2)
+    page.click("[data-category=Тээвэр]"); expect(page.locator("#error")).to_contain_text("дүнгээ"); expect(page.locator(".entry")).to_have_count(1)
+    page.click("[data-kind=income]"); page.type("#entryAmount", "1200000.5"); page.click("[data-category=Цалин]"); expect(page.locator(".entry")).to_have_count(2)
     fits(page)
-    page.click('[data-tab="summary"]'); expect(page.locator("#sumChart svg")).to_be_visible(); expect(page.locator(".tiles")).to_contain_text("1.2 сая"); fits(page)
-    page.click('[data-tab="finance"]'); page.locator("[data-delete]").first.click(); page.click("[data-no]"); expect(page.locator(".entry")).to_have_count(2)
-    page.locator("[data-delete]").first.click(); page.click("[data-yes]"); expect(page.locator(".entry")).to_have_count(1)
+    page.click('[data-tab="summary"]'); expect(page.locator("#sumChart svg")).to_be_visible(); expect(page.locator("#summary .tiles")).to_contain_text("1.2 сая"); fits(page)
+    page.click('[data-tab="finance"]'); page.locator("[data-delete]").first.click(); expect(page.locator(".entry")).to_have_count(1)
+    page.click("#undo button"); expect(page.locator(".entry")).to_have_count(2)
+    page.locator("#pace svg").hover(position=dict(x=60, y=90)); expect(page.locator("#pace .tip")).to_contain_text("Энэ сар"); expect(page.locator("#half .slot")).to_have_count(6)
+    page.click("[data-only=Хүнс]"); expect(page.locator(".entry")).to_have_count(1); page.click("#items [data-only]"); expect(page.locator(".entry")).to_have_count(2)
+    page.click("#prevMonth"); expect(page.locator("#ledger")).to_contain_text("Дүнгээ бичээд"); page.click("#nextMonth"); expect(page.locator(".entry")).to_have_count(2)
     assert len(calls(page)) == seen and "нууц" not in "".join(calls(page)), "Money notes must not reach Claude"
     # Content plan.
     page.click('[data-tab="studio"]'); page.fill("#title", "Кофе"); page.fill("#script", "Кофены тухай"); page.click("#write")

@@ -152,7 +152,8 @@ with sync_playwright() as p:
   page.wait_for_selector(".post:has-text('scheduled')")
   page.click("[data-tab=finance]")
   for kind,amount in (("income","1,000,000"),("expense","250,000")):
-   page.select_option("#entryKind",kind)
+   page.click(f"[data-kind={kind}]")
+   page.evaluate("document.getElementById('more').open=true")
    page.fill("#entryAmount",amount)
    page.fill("#entryNote","<b>"+kind+"</b>")
    page.click("#entry button.primary")
@@ -168,12 +169,21 @@ with sync_playwright() as p:
      if amount:c.execute("INSERT INTO cash_entries VALUES(?,?,?,?,?,?,?)",(f"s{w}{back}{kind}",f"{n//12}-{n%12+1:02}-05",kind,amount*100,"Түрээс","",back))
    for i,(name,amount) in enumerate((("Хүнс",420000),("Тээвэр",95000),("Үйлчилгээ",8200))):
     c.execute("INSERT INTO cash_entries VALUES(?,?,'expense',?,?,'',?)",(f"x{w}{i}",month+"-02",amount*100,name,i))
+  # Finance charts: pace against the month before, categories that filter the list, and six months.
+  page.click("#prevMonth");page.wait_for_selector("#items:has-text('Түрээс')")
+  page.click("#nextMonth");page.wait_for_selector("[data-only=Хүнс]")
+  assert page.locator("#half .slot").count()==6
+  page.hover("#pace svg")
+  assert "Өмнөх сар" in page.inner_text("#pace .tip"),page.inner_text("#pace .tip")
+  page.click("[data-only=Хүнс]")
+  assert page.locator(".entry").count()==1
+  page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
   page.click("[data-tab=summary]")
   page.wait_for_selector("#sumChart .slot")
   assert page.locator("#sumChart .slot").count()==6
   page.hover("#sumChart .slot >> nth=3")
-  assert page.is_visible("#tip") and "₮" in page.inner_text("#tip")
-  box=page.locator("#tip").bounding_box()
+  assert page.is_visible("#sumChart .tip") and "₮" in page.inner_text("#sumChart .tip")
+  box=page.locator("#sumChart .tip").bounding_box()
   assert box["x"]>=0 and box["x"]+box["width"]<=w,box
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
   page.screenshot(path='AKA-dashboard-'+str(w)+'.png',full_page=True)
@@ -190,6 +200,11 @@ with sync_playwright() as p:
   page.wait_for_function("document.querySelectorAll('.entry').length==1")
   page.locator("[data-delete]").first.click()
   page.wait_for_function("document.querySelectorAll('.entry').length==0")
+  page.click("#undo button")
+  page.wait_for_function("document.querySelectorAll('.entry').length==1")
+  page.locator("[data-delete]").first.click()
+  page.wait_for_function("document.querySelectorAll('.entry').length==0")
+  page.click(".bank summary")
   page.set_input_files("#statement",{"name":"test.csv","mimeType":"text/csv","buffer":b"date,text,sum\n2026-12-25,test,1234"})
   page.click("#parse")
   page.wait_for_selector("#totals .metric")
