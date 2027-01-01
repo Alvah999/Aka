@@ -59,7 +59,7 @@ def main():
             time.sleep(.1)
         print("Owner token for this session:", token, flush=True)
         if not args.no_browser:
-            webbrowser.open("http://127.0.0.1:8000/")
+            webbrowser.open("http://127.0.0.1:8000/#key="+token) # A fragment is never sent over the network.
         worker.loop(provider, lambda: time.sleep(.5), lambda: server.should_exit)
     threading.Thread(target=work,daemon=True).start()
     server.run()

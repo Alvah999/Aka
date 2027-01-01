@@ -20,7 +20,7 @@ ROSTER += [("Төгөлдөр","Брэнд стратегич"),("Ухаан","�
 from profiles import PROFILES, SPECIALISTS
 import delegation
 from prompts import RECHECK
-from teams import TEAMS, QUICK, route, team_for, pool_for, is_quick
+from teams import TEAMS, QUICK, route, team_for, pool_for, solo_for, is_quick
 def init():
     with db() as c:
         if os.getenv("AKA_DATABASE_URL"):
@@ -54,6 +54,7 @@ def auth(authorization: str=Header(default="")):
 class Brief(BaseModel):
     autonomous: bool=False
     quick: bool=False
+    agent: str=Field(default="",max_length=40)
     team: str="brand"
     brief: str=Field(min_length=5,max_length=4000)
 @app.get("/api/agents",dependencies=[Depends(auth)])
@@ -66,7 +67,9 @@ def missions():
         return [dict(x) for x in c.execute("SELECT * FROM missions ORDER BY created DESC")]
 @app.post("/api/missions",dependencies=[Depends(auth)])
 def create(b:Brief):
-    team = route(b.brief, b.team)
+    if b.agent and b.agent not in PROFILES:
+        raise HTTPException(422, "Ийм агент алга")
+    team = next(k for k,(_,names) in TEAMS.items() if b.agent in names) if b.agent else route(b.brief, b.team)
     if team not in TEAMS or len(b.brief.strip()) < 5:
         raise HTTPException(422, "Баг эсвэл даалгавраа шалгана уу")
     id=str(uuid.uuid4())
@@ -74,7 +77,9 @@ def create(b:Brief):
         c.execute("INSERT INTO missions(id,brief,status) VALUES(?,?,?)",(id,b.brief,"approval"))
         c.execute("INSERT INTO mission_teams VALUES(?,?)", (id, team))
         c.execute("INSERT INTO mission_options VALUES(?,?)", (id, int(b.quick)))
-        if b.autonomous:
+        if b.agent:
+            c.execute("INSERT INTO mission_solo VALUES(?,?)", (id, b.agent))
+        elif b.autonomous:
             c.execute("INSERT INTO delegations(mission) VALUES(?)", (id,))
     return {"id":id}
 @app.post("/api/missions/{id}/approve",dependencies=[Depends(auth)])
@@ -213,6 +218,11 @@ def brief_svg(id:str):
     return Response(svg,media_type="image/svg+xml",headers={"Content-Disposition":"attachment; filename=brand-brief.svg","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"})
 
 
+from fastapi.staticfiles import StaticFiles
+import mimetypes
+mimetypes.add_type("text/javascript",".js") # Windows may register another type, which blocks modules.
+app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
+
 @app.get("/", include_in_schema=False)
 def command_center():
     from fastapi.responses import FileResponse
@@ -229,7 +239,9 @@ def command(selected: str = "", version: str = "", limit: int = Query(default=50
         active = c.execute("SELECT * FROM missions WHERE id=?", (selected or (rows[0]["id"] if rows else ""),)).fetchone()
         if not active and rows:
             active = c.execute("SELECT * FROM missions WHERE id=?", (rows[0]["id"],)).fetchone()
-        state = dict(stopped=stopped, missions=rows, total=total, active=None, team=None, plan=None, notes=[], outputs=[],
+        # The whole office shows who is working, also when another mission is open.
+        working = c.execute("SELECT p.mission,p.agent,p.started FROM mission_progress p JOIN missions m ON m.id=p.mission WHERE m.status='running' ORDER BY p.started DESC LIMIT 1").fetchone()
+        state = dict(working=dict(working) if working else None, solo="", duties={n:PROFILES[n]["instructions"] for n,_ in ROSTER}, stopped=stopped, missions=rows, total=total, active=None, team=None, plan=None, notes=[], outputs=[],
                      versions=[], pool=[], quick=False, progress=None, teams=TEAMS, quick_teams=QUICK, roles=dict(ROSTER),
                      mode=os.getenv("AKA_EXECUTION_MODE", "disabled"))
         if active:
@@ -242,7 +254,7 @@ def command(selected: str = "", version: str = "", limit: int = Query(default=50
             for d in newest.values():
                 d["content"] = c.execute("SELECT content FROM artifacts WHERE id=?", (d["id"],)).fetchone()[0]
             progress = c.execute("SELECT agent,started FROM mission_progress WHERE mission=?", (mid,)).fetchone() if active["status"]=="running" else None
-            state.update(active=dict(active), team=team_for(c, mid), pool=pool_for(c, mid), quick=is_quick(c, mid),
+            state.update(active=dict(active), team=team_for(c, mid), pool=pool_for(c, mid), quick=is_quick(c, mid), solo=solo_for(c, mid),
                          plan=delegation.read_plan(c, mid), notes=delegation.notes(c, mid), outputs=list(newest.values()),
                          versions=[dict(id=d["id"], agent=d["agent"]) for d in drafts if d["id"] not in ids],
                          progress=dict(progress) if progress else None)

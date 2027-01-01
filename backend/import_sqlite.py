@@ -13,6 +13,7 @@ TABLES={
     "delegations":("mission","plan"),
     "agent_notes":("mission","position","sender","recipient","message","memory"),
     "mission_options":("mission","quick"),
+    "mission_solo":("mission","agent"),
     "revisions":("mission","position","agent","comment","source","done"),
     "artifact_meta":("artifact","complete","seconds"),
     "social_jobs":("id","week","due","platform","account","label","title","caption","visibility","kids","digest","state","receipt"),

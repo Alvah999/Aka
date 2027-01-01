@@ -1,4 +1,5 @@
 """Run with Playwright Chromium in an isolated, temporary test database."""
+import sys
 import os
 import tempfile
 import threading
@@ -9,16 +10,21 @@ from playwright.sync_api import sync_playwright
 tmp = tempfile.TemporaryDirectory()
 for key in ("AKA_DATABASE_URL","AKA_REDIS_URL"):
     os.environ.pop(key,None)
+# Both widths by default. Pass one width to run the two at the same time in separate processes.
+WIDTHS=[int(a) for a in sys.argv[1:]] or [1340,390]
+PORT=8812+(WIDTHS==[390])
+BASE="http://127.0.0.1:"+str(PORT)
 os.environ.update(AKA_OWNER_TOKEN="example", AKA_DB=tmp.name+"/ui.db", AKA_EXECUTION_MODE="test")
 import app, worker
 
 class Fake:
     def structured(self, instructions, data, schema, tokens):
+        time.sleep(.8)
         if "specialists" in data:
             return {"assignments":[{"agent":"Мишээл","task":"Storyboard"}]}
         return dict(draft="Draft",message="handoff",memory="<script>bad()</script>")
     def generate(self,*args):
-        time.sleep(.1)
+        time.sleep(.8)
         return "Туршилтын ноорог <script>alert(1)</script>"
 
 def loop():
@@ -26,7 +32,7 @@ def loop():
         worker.run_once(Fake())
         time.sleep(.1)
 
-server = uvicorn.Server(uvicorn.Config(app.app, host="127.0.0.1", port=8812, log_level="warning"))
+server = uvicorn.Server(uvicorn.Config(app.app, host="127.0.0.1", port=PORT, log_level="warning"))
 threading.Thread(target=server.run,daemon=True).start()
 for _ in range(100):
     if server.started:
@@ -36,30 +42,60 @@ assert server.started
 threading.Thread(target=loop,daemon=True).start()
 with sync_playwright() as p:
  b=p.chromium.launch()
- for w in (1340,390):
+ for w in WIDTHS:
   page=b.new_page(viewport={"width":w,"height":920})
   page.set_default_timeout(10000)
   errors=[]
   page.on('pageerror',lambda e:errors.append(str(e)))
-  page.goto("http://127.0.0.1:8812")
+  page.goto(BASE)
   page.fill("#key","example")
   page.click("#login button")
+  page.wait_for_function("window.office3d")
+  assert page.evaluate("office3d.people.length")==33
+  assert set(page.evaluate("office3d.people"))=={n for n,_ in app.ROSTER}
+  page.wait_for_timeout(600)
+  page.screenshot(path='AKA-office-'+str(w)+'.png',full_page=True)
+  if w==1340:
+   page.evaluate("office3d.pick('Сондор');office3d.zoom(1.8);office3d.zoom(1.7)")
+   page.wait_for_timeout(500)
+   page.screenshot(path='AKA-closeup.png')
+   page.evaluate("office3d.pick('');office3d.zoom(0)")
+   page.wait_for_timeout(300)
+  # Click the employee model itself.
+  stage=page.locator("#stage canvas").bounding_box()
+  x,y=page.evaluate("office3d.place('Сондор')")
+  page.mouse.click(stage["x"]+x,stage["y"]+y+10)
+  page.wait_for_selector('#worker:has-text("Бүтээлч захирал")')
+  page.click("#worker [data-close]")
   page.click("#people")
   assert page.locator('#directory .panel').count()==33
+  page.click('#directory [data-agent="Уянга"]')
+  page.click("#worker [data-assign]")
+  assert "Уянга" in page.inner_text("#composeTitle") and not page.is_visible("#advanced")
+  page.click("#close")
+  page.click("#worker [data-close]")
+  page.click("#people")
   page.click("#create")
+  page.click("#advanced summary")
   if w==390:
    page.select_option("#autonomy","aka")
+   page.select_option("#speed","full")
   else:
    page.select_option("#speed","quick")
   page.fill("#brief","Net Property төслийн 30 секундийн видео зохиол гарга.")
   page.click("#newMission button.primary")
-  page.click('[data-action=approve]')
-  page.wait_for_selector('[data-action=creative]')
+  page.click('#now [data-action=approve]')
+  page.wait_for_selector('.tag3d.working')
+  page.screenshot(path='AKA-working-'+str(w)+'.png',full_page=True)
+  page.wait_for_selector('#now [data-action=creative]')
+  page.wait_for_selector('.tag3d.you:has-text("Сондор")')
+  page.click("[data-tab=missions]")
+  page.wait_for_selector('#detail [data-action=creative]')
   assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),page.evaluate("Array.from(document.querySelectorAll('*')).filter(e=>e.getBoundingClientRect().right>innerWidth).map(e=>[e.tagName,e.className,e.getBoundingClientRect().right])")
   page.screenshot(path='AKA-'+str(w)+'.png',full_page=True)
   page.click("details:last-of-type summary")
-  page.click('[data-action=creative]')
-  page.wait_for_selector('[data-action=finalize]')
+  page.click('#detail [data-action=creative]')
+  page.wait_for_selector('#detail [data-action=finalize]')
   if w==390:
    assert page.locator(".note").count()==4
    assert page.locator(".note script").count()==0
@@ -67,20 +103,27 @@ with sync_playwright() as p:
   else:
    assert page.locator(".agent").count()==5
    page.click('details:has-text("Дөлгөөн") summary')
-   page.click('[data-revise="Дөлгөөн"]')
+   page.click('#detail [data-revise="Дөлгөөн"]')
    page.fill("#comment","Илүү товч болго")
    page.screenshot(path='AKA-revise.png')
    page.click("#revision button.primary")
    page.wait_for_selector('button:has-text("Хувилбар 1")',state="attached")
-   page.wait_for_selector('[data-action=finalize]')
+   page.wait_for_selector('#detail [data-action=finalize]')
    page.screenshot(path='AKA-changed.png',full_page=True)
   with page.expect_download() as download:page.click('[data-file=report]')
   assert download.value.suggested_filename=='report.json'
-  page.click('[data-action=finalize]')
+  page.click('#detail [data-action=finalize]')
   page.wait_for_selector('.hero:has-text("Дууссан")')
+  # Moving between pages keeps the session, and the key does not stay in the address.
+  page.click("[data-tab=finance]")
+  page.wait_for_selector("#finance h1")
+  assert page.url.endswith("/personal"),page.url
+  page.click("[data-tab=office]")
+  page.wait_for_function("window.office3d")
+  assert page.url==BASE+"/" and page.evaluate("sessionStorage.length")==0,page.url
   page.click('#logout')
   page.wait_for_selector('#login')
-  page.goto("http://127.0.0.1:8812/personal")
+  page.goto(BASE+"/personal")
   page.fill("#token","example")
   page.click("#login button")
   page.wait_for_selector("#sumMoney h3")

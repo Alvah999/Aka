@@ -162,6 +162,32 @@ class Workflow(Base):
             self.assertEqual(run.call_count,2)
         self.assertEqual(self.view(mid)["active"]["status"],"blocked")
 
+class Solo(Base):
+    def test_one_agent(self):
+        self.assertEqual(self.c.post("/api/missions",json={"brief":"short text","agent":"Nobody"}).status_code,422)
+        mid=self.mission(agent="Уянга",autonomous=True)
+        model=Model()
+        s=self.finish(mid,model)
+        self.assertEqual((model.calls,s["solo"],s["pool"],s["plan"]),(["Уянга","Сүлд"],"Уянга",["Уянга","Сүлд"],None))
+        self.assertEqual(s["active"]["status"],"review")
+        model=Model()
+        self.finish(self.mission(agent="Сүлд"),model)
+        self.assertEqual(model.calls,["Сүлд"])
+    def test_office_shows_work_in_another_mission(self):
+        first,second,seen=self.mission(quick=True),self.mission(quick=True),[]
+        outer=self
+        class Watching(Model):
+            def generate(self,*args):
+                seen.append(outer.view(second))
+                return super().generate(*args)
+        self.act(first,"approve")
+        worker.run_once(Watching())
+        self.assertEqual((seen[0]["working"]["mission"],seen[0]["working"]["agent"],seen[0]["progress"]),(first,"Тэмүүлэн",None))
+        self.assertIsNone(self.view(second)["working"])
+    def test_static_files_are_served(self):
+        for path in ("style.css","shell.js","office.js","vendor/three.min.js"):
+            self.assertEqual(TestClient(app.app).get("/static/"+path).status_code,200,path)
+
 class Dashboard(Base):
     def test_unchanged_and_paging(self):
         mid=self.mission()

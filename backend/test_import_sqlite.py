@@ -18,6 +18,7 @@ def fill(path):
             c.execute("INSERT INTO artifact_meta VALUES(7,0,12)")
             c.execute("INSERT INTO audit(event,mission) VALUES('approved','m1')")
             c.execute("INSERT INTO mission_options VALUES('m1',1)")
+            c.execute("INSERT INTO mission_solo VALUES('m2','Уянга')")
             c.execute("INSERT INTO delegations VALUES('m1','[]')")
             c.execute("INSERT INTO agent_notes VALUES('m1',1,'a','b','message','memory')")
             c.execute("INSERT INTO revisions VALUES('m1',1,'Сондор','comment','owner',1)")

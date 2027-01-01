@@ -14,6 +14,7 @@ def init_tables(c):
         PRIMARY KEY(mission,position))""")
     c.execute("""CREATE TABLE IF NOT EXISTS mission_options(
         mission TEXT PRIMARY KEY, quick INTEGER NOT NULL DEFAULT 0)""")
+    c.execute("CREATE TABLE IF NOT EXISTS mission_solo(mission TEXT PRIMARY KEY, agent TEXT NOT NULL)")
     c.execute("""CREATE TABLE IF NOT EXISTS revisions(
         mission TEXT NOT NULL, position INTEGER NOT NULL, agent TEXT NOT NULL,
         comment TEXT NOT NULL, source TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0,

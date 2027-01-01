@@ -40,6 +40,14 @@ def is_quick(c, mid):
     row = c.execute("SELECT quick FROM mission_options WHERE mission=?", (mid,)).fetchone()
     return bool(row and row[0])
 
+def solo_for(c, mid):
+    """A mission given to one agent. Empty for team missions."""
+    row = c.execute("SELECT agent FROM mission_solo WHERE mission=?", (mid,)).fetchone()
+    return row[0] if row else ""
+
 def pool_for(c, mid):
+    solo = solo_for(c, mid)
+    if solo:
+        return [solo] if solo == "Сүлд" else [solo, "Сүлд"]
     team = team_for(c, mid)
     return QUICK[team] if is_quick(c, mid) else TEAMS[team][1]
