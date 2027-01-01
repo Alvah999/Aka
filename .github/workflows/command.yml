@@ -1,7 +1,7 @@
 name: Command center
 on:
   push:
-    paths: [backend/**, web/**, demo/**, finance/**, .github/workflows/command.yml]
+    paths: [backend/**, web/**, demo/**, finance/**, social/**, .github/workflows/command.yml]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,7 @@ jobs:
       - run: python ../web/test_web.py 820
       - run: python ../finance/test_finance.py 390
       - run: python ../finance/test_finance.py 820
+      - run: python ../social/test_social.py 390
       - uses: actions/upload-artifact@v4
         if: always()
         with:

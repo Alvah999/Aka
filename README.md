@@ -16,6 +16,11 @@ The agents work while the page is open on any device, one step at a time and on 
 
 Deploy: `npx vercel deploy OUTPUT_FOLDER --prod`. Test: `python finance/test_finance.py 390`.
 
+## Command to post (Vercel + Buffer)
+In the web app the owner types one line. Хүсэл, Уянга, Сүлд and Марал write, check and package one post, and "Нийтлэх" opens it in the publisher (`social/`), which makes the picture or a short silent video and sends it to Buffer now, later or as a draft. Nothing is sent before the owner presses the button there.
+
+Setup: in the Vercel project add the secrets `BUFFER_API_KEY` (Buffer, Settings, API) and `AKA_PASSCODE` (at least 12 characters, your own choice), then redeploy. Never put either in this repository. Deploy the `social` folder with `npx vercel deploy social --prod`. Test with a pretend Buffer: `python social/test_social.py 390`.
+
 ## Office
 The home page `/` is a 3D office with all 33 agents at their desks. Labels show who is working, who has a draft ready and who waits for the owner. Click an employee to read the role and draft, give that agent a task, request changes or approve. "Жагсаалт" shows the same people as a plain list, which also opens by itself when the browser has no WebGL. Everything is drawn from `backend/static`, with no outside requests.
 

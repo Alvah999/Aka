@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="mn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AKA Нийтлэгч</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css"></head><body>
+<header><h1>AKA Нийтлэгч</h1><button id="leave" hidden>Гарах</button></header>
+<main>
+<form id="enter" class="box"><label>Нууц үг<input id="passcode" type="password" autocomplete="current-password" required></label><button class="main">Нээх</button></form>
+<section id="desk" hidden>
+<div class="box"><div id="shots"><figure><canvas id="card" width="1080" height="1350"></canvas><figcaption>Зураг</figcaption></figure><figure><canvas id="reel" width="720" height="1280"></canvas><figcaption>Видео</figcaption></figure></div>
+<div class="row"><label class="pick">Өөрийн зураг, видео<input id="media" type="file" accept="image/*,video/mp4,video/quicktime"></label><button type="button" id="plain" hidden>Болих</button></div><small id="picked"></small></div>
+<div class="box"><label>Пост<textarea id="text" rows="7" maxlength="2200"></textarea></label><details><summary>Зураг дээрх бичвэр, гарчиг</summary><label>Зураг дээр<input id="headline" maxlength="110"></label><label>YouTube гарчиг<input id="title" maxlength="100"></label><label>Видеоны мөрүүд<textarea id="slides" rows="5" maxlength="700"></textarea></label></details></div>
+<div class="box"><div id="channels"></div><label id="privacyBox" hidden>YouTube харагдац<select id="privacy"><option value="public">Нийтэд</option><option value="unlisted">Холбоосоор</option><option value="private">Зөвхөн надад</option></select></label>
+<div class="switch" id="when"><button type="button" data-when="now">Одоо</button><button type="button" data-when="later">Цаг товлох</button><button type="button" data-when="draft">Ноорог</button></div><input id="due" type="datetime-local" aria-label="Нийтлэх цаг" hidden>
+<button class="main" id="send">Нийтлэх</button></div></section>
+<div id="note" role="status"></div><ul id="results"></ul></main><script src="app.js"></script></body></html>

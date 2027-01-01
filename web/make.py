@@ -15,14 +15,15 @@ from build import BACKEND, data, swap
 SEARCH = ("AKA OS is a private office of AI employees in Mongolian. The owner gives a task, approves each stage and reads the "
           "drafts, watches a 3D office, and keeps typed income, expenses and a content plan. Also called an AI agent dashboard.")
 STYLE = """
+#poster{text-align:center;margin-bottom:16px}#poster pre{max-width:560px;margin:10px auto 14px;text-align:left}#poster .command{display:flex;gap:8px;max-width:620px;margin:0 auto;padding:0;border:0;background:none;box-shadow:none}#poster .command input{flex:1;min-width:0;margin:0}#poster .command button{flex:none}#poster small{display:block;margin-top:8px}#poster .row+.command{margin-top:14px}#poster small .buffer{min-height:0;padding:2px 8px}#poster .row .buffer{background:var(--accent);color:#fff;min-height:44px;padding:0 22px}
 .buffer{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;background:var(--soft)}
 body{color-scheme:light}
 #render,#hint,#save,#preview,label:has(#file),label:has(#file)+small,label:has(#delivery),[data-watch],[data-file="brief.svg"],.bank{display:none!important}
 #waiting{text-align:center;margin:18vh auto}
 """
 # The page reloads when a new version is published. This puts typed text back.
-KEEP = """<script>{const h=window.claude?.hot,ids=['brief','comment','entryAmount','saveAmount','entryDay','entryNote','title','script','caption','date'];
-h?.snapshot?.(()=>({typed:ids.map(i=>[i,document.getElementById(i).value])}));h?.ready?.(d=>{for(const [i,v] of d?.typed||[])if(v)document.getElementById(i).value=v})}</script>
+KEEP = """<script>{const h=window.claude?.hot,ids=['brief','postLine','comment','entryAmount','saveAmount','entryDay','entryNote','title','script','caption','date'];
+h?.snapshot?.(()=>({typed:ids.map(i=>[i,document.getElementById(i)?.value||''])}));h?.ready?.(d=>{for(const [i,v] of d?.typed||[])if(v&&document.getElementById(i))document.getElementById(i).value=v})}</script>
 """
 
 def body(name):
@@ -35,6 +36,7 @@ def build(out):
     facts = data()
     office, command = body("command.html")
     desk, personal = body("personal.html")
+    office = swap(office, ('<section id="office">', '<section id="office"><div id="poster" class="panel"></div>'))
     command = swap(command,
         ("if($('workspace').hidden){", "if(!$('tools').innerHTML){"),
         ("$('login').hidden=true;for(const k of ['workspace','tools','tabs'])", "$('waiting').hidden=true;for(const k of ['tools','tabs'])"),
@@ -79,7 +81,7 @@ def build(out):
         + "AKA.onNote(text=>$('error').textContent=text)\n"
         + "const officePage=(({request:fetch,ask,save})=>{\n" + command + "})(AKA)\n"
         + "const deskPage=(({request:fetch,ask,save})=>{\n" + personal + "})(AKA)\n"
-        + "function openTab(id){const office=['office','missions'].includes(id);$('workspace').hidden=!office;$('console').hidden=office;(office?officePage:deskPage)(id)}\n")
+        + "function openTab(id){const office=['office','missions'].includes(id);$('workspace').hidden=!office;$('console').hidden=office;(office?officePage:deskPage)(id)}\n" + (HERE/"post.js").read_text(encoding="utf-8"))
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(BACKEND/"static", out/"static", dirs_exist_ok=True, ignore=shutil.ignore_patterns("shell.js", "README.md"))
     (out/"app.js").write_text(app, encoding="utf-8", newline="\n")
