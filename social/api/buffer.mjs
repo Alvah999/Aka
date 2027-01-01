@@ -58,7 +58,8 @@ async function status(id){
 }
 export default {async fetch(request){
  try{
-  if(!env('BUFFER_API_KEY')||env('AKA_PASSCODE').length<12)fail('Тохиргоо дутуу: Vercel дээр BUFFER_API_KEY болон 12-оос дээш тэмдэгттэй AKA_PASSCODE нэмнэ үү.',503)
+  if(!env('BUFFER_API_KEY'))fail('Тохиргоо дутуу: Vercel дээр BUFFER_API_KEY нэмээд дахин байршуулна уу.',503)
+  if(env('AKA_PASSCODE').length<12)fail('Тохиргоо дутуу: Vercel дээрх AKA_PASSCODE 12 буюу түүнээс олон тэмдэгттэй байх ёстой.',503)
   const sent=decodeURIComponent((request.headers.get('authorization')||'').replace(/^Bearer /,''))
   if(!timingSafeEqual(hash(sent),hash(env('AKA_PASSCODE')))){await new Promise(r=>setTimeout(r,1000));fail('Нууц үг буруу байна.',401)}
   const q=new URL(request.url,'http://local').searchParams
