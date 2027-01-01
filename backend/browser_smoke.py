@@ -156,7 +156,7 @@ with sync_playwright() as p:
    page.evaluate("document.getElementById('more').open=true")
    page.fill("#entryAmount",amount)
    page.fill("#entryNote","<b>"+kind+"</b>")
-   page.click("#entry button.primary")
+   page.click("#chips [data-category=Бусад]")
    page.wait_for_selector(f'.entry:has-text("<b>{kind}</b>")')
   assert "750" in page.inner_text("#net")
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
@@ -180,22 +180,24 @@ with sync_playwright() as p:
   page.screenshot(path='AKA-finance-'+str(w)+'.png',full_page=True)
   page.click("#items [data-only]")
   # A deleted type leaves the buttons, not the entries, and can be brought back.
-  page.click("[data-kind=expense]");page.click("#editTypes");page.click("[data-hide=Тээвэр]")
+  page.click("[data-kind=expense]");page.click("#removeType");page.click("[data-hide=Тээвэр]")
   page.wait_for_function("!document.querySelector('[data-hide=Тээвэр]')")
   assert page.is_visible("#ledger [data-only=Тээвэр]")
   page.click("#undo button");page.wait_for_selector("[data-hide=Тээвэр]")
-  page.click("#editTypes");assert page.is_visible("#chips [data-category=Тээвэр]")
-  # Savings: put in, take out, never more than is there.
-  def save(way,amount,name):
-   page.click("[data-kind=saving]");page.click(f"[data-way={way}]");page.fill("#entryAmount",amount);page.click(f"#chips [data-category={name}]")
-  save("saving","300,000","Аялал");page.wait_for_selector("#undo:has-text('300,000')")
-  save("withdraw","400,000","Аялал");page.wait_for_selector("#error:has-text('300,000')")
-  save("withdraw","100,000","Аялал");page.wait_for_selector("#undo:has-text('+100,000')")
+  page.click("#removeType");assert page.is_visible("#chips [data-category=Тээвэр]")
+  # A new type is a button at once and stays.
+  page.click("#addType");page.fill("#newType","Кофе");page.press("#newType","Enter");page.wait_for_selector("#chips [data-category=Кофе]")
+  # Savings are a type: in under expenses, out under income, never more than is there.
+  def save(kind,amount):
+   page.click(f"[data-kind={kind}]");page.fill("#entryAmount",amount);page.click("#chips [data-save]")
+  spent=page.inner_text("#ledger .tiles > .box:last-child b")
+  save("expense","300,000");page.wait_for_selector("#undo:has-text('300,000')")
+  save("income","400,000");page.wait_for_selector("#error:has-text('300,000')")
+  save("income","100,000");page.wait_for_selector("#undo:has-text('Хуримтлалаас')")
+  assert page.inner_text("#ledger .tiles > .box:last-child b")==spent
   assert "200" in page.inner_text("#savedTotal")
   assert page.locator("#growth .slot").count()==6
   page.hover("#growth .slot >> nth=5");assert "Хуримтлал" in page.inner_text("#growth .tip")
-  page.click("#savings [data-only=Аялал]")
-  assert page.locator(".entry").count()==2
   page.screenshot(path='AKA-savings-'+str(w)+'.png',full_page=True)
   for left in (1,0):
    page.locator(".entry:has-text('Хуримтлал') [data-delete]").first.click()

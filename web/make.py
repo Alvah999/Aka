@@ -20,7 +20,7 @@ body{color-scheme:light}
 #waiting{text-align:center;margin:18vh auto}
 """
 # The page reloads when a new version is published. This puts typed text back.
-KEEP = """<script>{const h=window.claude?.hot,ids=['brief','comment','entryAmount','entryDay','entryCategory','entryNote','title','script','caption','date'];
+KEEP = """<script>{const h=window.claude?.hot,ids=['brief','comment','entryAmount','entryDay','entryNote','title','script','caption','date'];
 h?.snapshot?.(()=>({typed:ids.map(i=>[i,document.getElementById(i).value])}));h?.ready?.(d=>{for(const [i,v] of d?.typed||[])if(v)document.getElementById(i).value=v})}</script>
 """
 
